@@ -1,0 +1,105 @@
+# Developing the rkito CLI
+
+For people working on the CLI. The user guide is the [README](../README.md).
+
+## What it is
+
+`rkito` is a thin client of rkito's MCP server, like the VS Code extension (rkito-Inc/a2d-vscode) and the Claude
+Code plugin (rkito-Inc/a2d-claude-code). It reads rkito only through the public A2D tools (`mcp/spec/protocol`),
+the same tools agents call, and never writes to the ledgers.
+
+It follows design board V6 ("Local audit", the terminal) and the V5–V9 contract, §1.3 (`work_audit`) and §3 (the
+CLI's part):
+- `rkito login`, `logout`, `status`: OAuth 2.1 for a public client, as the extension signs in;
+- `rkito audit --local`: the staged diff, else the working tree against HEAD, sent to `work_audit` on the repo's
+  read-only session; printed as board V6 prints it; exit 0 / 1 / 2;
+- `rkito hook install|uninstall`: a git pre-commit hook running the audit, chaining any hook already there.
+
+## Requirements
+
+- Node.js 20 or later, and npm.
+- git on the PATH (the tests make real repos in temporary folders).
+
+## Build, test, install
+
+```
+npm install
+npm run typecheck     # TypeScript, no output
+npm test              # all tests (vitest); no network, no CI needed
+npm run build         # bundles src/ into dist/rkito.js (esbuild), the `rkito` command
+npm run install-local # build, then npm install --global . (rkito on your PATH)
+node dist/rkito.js status
+```
+
+Against another MCP server (a local one, say): `rkito --mcp-url http://127.0.0.1:8011 login`, or set
+`RKITO_MCP_URL`. Never use ports 3000 or 8000 for local services.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `src/bin.ts` | The executable: builds the real context and runs the command |
+| `src/cli.ts` | The commands and their help: login, logout, status, audit, hook |
+| `src/ctx.ts` | What a command runs with (cwd, env, output, MCP address, auth, files); tests make their own |
+| `src/oauth.ts` | OAuth 2.1 for a public client: discovery URLs, PKCE, the authorization request, the redirect check, token forms (pure). Copied from the extension |
+| `src/auth.ts` | Sign in and out: discovery, dynamic client registration, the browser round trip on a loopback address, refresh. Adapted from the extension's `signIn.ts` |
+| `src/store.ts` | Where things are kept: the sign-in in the OS keychain (`@napi-rs/keyring`) or `~/.rkito/credentials.json` (0600); `~/.rkito/config.json` for the client id and sessions |
+| `src/mcp.ts` | One MCP tool call in the current revision (2026-07-28): the request, and the A2D envelope or refusal (pure). Copied from the extension |
+| `src/session.ts` | The repo's read-only session: start, resume each run, restart when gone. Adapted from the extension's `workspaceSession.ts` |
+| `src/git.ts` | The repo's facts (root, owner/name, HEAD, branch) and the change to audit |
+| `src/guard.ts` | The guard mode: `RKITO_GUARD_MODE`, else `.rkito/guard-mode`, else guarded |
+| `src/audit.ts` | `rkito audit --local`: the change, the session, `work_audit`, `ledger_locate` for the entity count, exit codes |
+| `src/format.ts` | The answer as board V6's terminal lines (pure) |
+| `src/hook.ts` | The pre-commit hook: its script, install (chaining an existing hook) and uninstall. The VS Code extension recognises the hook by its line `exec rkito audit --local --hook`; `hook.test.ts` pins the text, so change both together |
+| `test/fakes.ts` | A fake rkito (MCP tools and the sign-in server) on a loopback port, temporary repos, a captured context |
+| `test/board.ts` | Board V6's example as `work_audit` answers it, and its terminal lines |
+
+Code copied from the extension says so at the top of the file; keep the copies in step by hand when the extension
+changes (the CLI does not depend on that repo).
+
+## How the audit is put together
+
+1. `git diff --cached` (the hook: only this); if empty, `git diff HEAD`. Over 2 MB: exit 2.
+2. A current access token (refreshed a minute before its end).
+3. The session: the handle held in `~/.rkito/config.json` for this MCP server and repo is resumed with
+   `session_start { resume }`, so rkito records this run's branch and commit; when there is none, or it is gone,
+   `session_start { name: "cli" }` (no `chi`: rkito finds the change intention from the branch), and when that name
+   exists, the person's own `cli` session is resumed, else `new: true`. A `no_session` / `session_ended` refusal
+   mid-call starts again once.
+4. `work_audit { session, diff, base: HEAD, paths }`.
+5. Text output only: `ledger_locate { paths }` (in pieces of 200), counting the distinct constructs the changed
+   files belong to, for "N entities" on the first line. If the Code Ledger can't say, the count is left out.
+6. The lines (format.ts):
+   - `pass` lines: the lenses whose findings in the latest earlier run are `fixed: true` and which are not among
+     the current findings;
+   - then the current findings, fail, warn, inconclusive; a finding with a path prints `path:line violation` and
+     `→ change` under it; the violation is the result's `answer`, else `evidence`, else `reasoning`;
+   - `… N more pass` with N = `passed` minus the `pass` lines shown;
+   - `Verdict: would PASS|BLOCK · passed · warns · [inconclusive ·] blocks` (blocks = failing lenses + files
+     outside the scope).
+7. Exit: 0 would pass; 1 would block (0 in Advisory mode); 2 could not audit. With `--hook`, a 2 becomes 0 unless
+   the mode is strict, so rkito being offline never stops a commit by surprise.
+
+Everything rkito sends is printed as text: control characters, escape sequences and bidirectional marks are
+removed (`clean` in format.ts). Tokens and diffs are never printed or logged.
+
+## Tests
+
+All tests run locally with `npm test`; nothing reaches the network.
+- `format.test.ts`: board V6's lines exactly, a blocked change, scope-only blocks, no change intention, text safety.
+- `audit.test.ts`: end to end against the fake server and a temporary repo: staged vs working tree, exit codes,
+  Advisory mode from the environment and the file, `--json`, errors, the session's resume and restart.
+- `hook.test.ts`: install, chaining and uninstall, and real `git commit`s through the built CLI: pass, block,
+  Advisory, rkito offline (Guarded lets it through, Strict stops it), `git commit -a`.
+- `auth.test.ts`: login through a fake browser round trip (PKCE checked by the fake server), registration once,
+  the 0600 file, status and logout, refresh and a refused refresh.
+- `store.test.ts`: the file store, and the real OS keychain under a test service name (skipped when the platform
+  has none, or under `CI`).
+- `oauth.test.ts`, `mcp.test.ts`: copied from the extension.
+
+## Open points
+
+- `work_audit` is being built in the mcp service (contract §1.3). Until it is live on eng, the audit answers
+  exit 2 with rkito's refusal (`unknown_tool` or similar).
+- The earlier runs' findings in §1.3 carry the lens code; the CLI also prints the lens title when the server sends
+  it (`lens: { code, title }`).

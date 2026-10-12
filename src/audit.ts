@@ -1,0 +1,91 @@
+// `rkito audit --local`: the change about to be committed, audited by rkito with the same lenses and ledger as the
+// rkito/cda pull request check, plus scope. The CLI is a thin client of the MCP tool work_audit (the VS Code
+// extension calls the same tool, so the two always agree):
+//   1. the change: the staged diff (`git diff --cached`), else the working tree against HEAD;
+//   2. this repo's read-only rkito session (session.ts);
+//   3. work_audit with the diff, HEAD as the base, and the changed paths;
+//   4. ledger_locate on the changed paths, for the number of entities the change touches (the first line);
+//   5. the answer as board V6 prints it (format.ts), or as JSON with --json.
+// Exit codes: 0 would pass (or Advisory mode), 1 would block, 2 could not audit.
+import { ToolError } from "./mcp";
+import { Audit, formatAudit } from "./format";
+import { GitProblem, MAX_DIFF_BYTES, gitFacts, localChange, repoName } from "./git";
+import { guardMode } from "./guard";
+import { RepoSession } from "./session";
+import type { Ctx } from "./ctx";
+
+export const EXIT = { pass: 0, block: 1, error: 2 } as const;
+
+export interface AuditOptions {
+  json?: boolean;
+  /** Run by the pre-commit hook: only the staged change, and an audit that can't run doesn't stop the commit unless the mode is strict. */
+  hook?: boolean;
+}
+
+class CannotAudit extends Error {}
+
+const LOCATE_MAX = 200;
+
+/** How many constructs the changed paths belong to, or undefined when the Code Ledger couldn't say. */
+async function entities(session: RepoSession, paths: string[]): Promise<number | undefined> {
+  try {
+    const seen = new Set<string>();
+    for (let i = 0; i < paths.length && i < LOCATE_MAX * 5; i += LOCATE_MAX) {
+      const env = await session.call("ledger_locate", { paths: paths.slice(i, i + LOCATE_MAX) });
+      for (const item of env?.data?.items ?? []) {
+        const c = item?.construct ?? item?.owners?.[0]?.ref;
+        if (typeof c === "string") seen.add(c);
+      }
+    }
+    return seen.size;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
+  let mode: ReturnType<typeof guardMode>["mode"] = "guarded";
+  try {
+    const facts = await gitFacts(ctx.cwd);
+    mode = guardMode(facts.root, ctx.env).mode;
+    const change = await localChange(facts.root, opts.hook ? "staged" : "any");
+    if (!change) {
+      if (opts.json) ctx.out(JSON.stringify({ audit: null, reason: "nothing to audit" }, null, 2));
+      else ctx.out(`rkito · ${repoName(facts.repo)} · nothing to audit (no staged change, and the working tree matches HEAD)`);
+      return EXIT.pass;
+    }
+    const bytes = Buffer.byteLength(change.diff, "utf8");
+    if (bytes > MAX_DIFF_BYTES) throw new CannotAudit(`the change is ${(bytes / 1048576).toFixed(1)} MB; rkito audits up to 2 MB at a time`);
+
+    const token = await ctx.auth().accessToken();
+    if (!token) throw new CannotAudit("you're not signed in to rkito. Run: rkito login");
+    const session = new RepoSession({ mcpUrl: ctx.mcpUrl, token, config: ctx.config(), client: ctx.client, fetch: ctx.mcpFetch }, facts);
+    const env = await session.call("work_audit", { diff: change.diff, base: facts.commit, paths: change.paths });
+    const audit: Audit | undefined = env?.data?.audit;
+    if (!audit || (audit.verdict !== "would_pass" && audit.verdict !== "would_block")) throw new CannotAudit("rkito's answer had no verdict");
+
+    if (opts.json) ctx.out(JSON.stringify(env.data, null, 2));
+    else {
+      const n = await entities(session, change.paths);
+      for (const line of formatAudit(audit, { repo: repoName(facts.repo), entities: n })) ctx.out(line);
+    }
+
+    if (audit.verdict === "would_pass") return EXIT.pass;
+    if (mode === "advisory") {
+      ctx.err("rkito: Advisory mode, so the audit doesn't block. The PR check would block this change.");
+      return EXIT.pass;
+    }
+    if (opts.hook) ctx.err(`rkito: commit blocked (guard mode ${mode}). Fix the findings above, then commit again.`);
+    return EXIT.block;
+  } catch (e) {
+    const reason =
+      e instanceof ToolError ? (e.code === "signed_out" ? "rkito asked to sign in again. Run: rkito login" : `${e.code}: ${e.reason}`) : e instanceof CannotAudit || e instanceof GitProblem ? e.message : `rkito could not be reached (${(e as Error)?.message ?? e})`;
+    if (opts.json) ctx.out(JSON.stringify({ error: { reason } }, null, 2));
+    ctx.err(`rkito: could not audit: ${reason}`);
+    if (opts.hook && mode !== "strict") {
+      ctx.err(`rkito: the commit goes ahead without the audit (guard mode ${mode}).`);
+      return EXIT.pass;
+    }
+    return EXIT.error;
+  }
+}

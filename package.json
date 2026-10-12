@@ -1,0 +1,45 @@
+{
+  "name": "@rkito/cli",
+  "version": "0.1.0",
+  "description": "rkito from the command line: sign in, audit the change about to be committed against your design authority, and a git pre-commit hook that runs the audit.",
+  "license": "UNLICENSED",
+  "private": true,
+  "homepage": "https://rkito.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rkito-Inc/a2d-cli"
+  },
+  "keywords": [
+    "rkito",
+    "design authority",
+    "architecture",
+    "mcp",
+    "git hook"
+  ],
+  "bin": {
+    "rkito": "dist/rkito.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepare": "node esbuild.mjs",
+    "install-local": "npm run build && npm install --global ."
+  },
+  "optionalDependencies": {
+    "@napi-rs/keyring": "2.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "esbuild": "0.24.2",
+    "typescript": "5.6.3",
+    "vitest": "2.1.9"
+  }
+}

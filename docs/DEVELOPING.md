@@ -12,7 +12,8 @@ It follows design board V6 ("Local audit", the terminal) and the V5–V9 contrac
 CLI's part):
 - `rkito login`, `logout`, `status`: OAuth 2.1 for a public client, as the extension signs in;
 - `rkito audit --local`: the staged diff, else the working tree against HEAD, sent to `work_audit` on the repo's
-  read-only session; printed as board V6 prints it; exit 0 / 1 / 2;
+  read-only session; printed as board V6 prints it; exit 0 / 1 / 2 by board V9's guard table (which overrides
+  the contract's first "exit 1 on would_block");
 - `rkito hook install|uninstall`: a git pre-commit hook running the audit, chaining any hook already there.
 
 ## Requirements
@@ -48,7 +49,7 @@ Against another MCP server (a local one, say): `rkito --mcp-url http://127.0.0.1
 | `src/session.ts` | The repo's read-only session: start, resume each run, restart when gone. Adapted from the extension's `workspaceSession.ts` |
 | `src/git.ts` | The repo's facts (root, owner/name, HEAD, branch) and the change to audit |
 | `src/guard.ts` | The guard mode: `RKITO_GUARD_MODE`, else `.rkito/guard-mode`, else guarded |
-| `src/audit.ts` | `rkito audit --local`: the change, the session, `work_audit`, `ledger_locate` for the entity count, exit codes |
+| `src/audit.ts` | `rkito audit --local`: the change, the session, `work_audit`, the entity count (`entities`, else `ledger_locate`), exit codes |
 | `src/format.ts` | The answer as board V6's terminal lines (pure) |
 | `src/hook.ts` | The pre-commit hook: its script, install (chaining an existing hook) and uninstall. The VS Code extension recognises the hook by its line `exec rkito audit --local --hook`; `hook.test.ts` pins the text, so change both together |
 | `test/fakes.ts` | A fake rkito (MCP tools and the sign-in server) on a loopback port, temporary repos, a captured context |
@@ -67,18 +68,22 @@ changes (the CLI does not depend on that repo).
    exists, the person's own `cli` session is resumed, else `new: true`. A `no_session` / `session_ended` refusal
    mid-call starts again once.
 4. `work_audit { session, diff, base: HEAD, paths }`.
-5. Text output only: `ledger_locate { paths }` (in pieces of 200), counting the distinct constructs the changed
-   files belong to, for "N entities" on the first line. If the Code Ledger can't say, the count is left out.
+5. Text output only: "N entities" on the first line is the answer's `entities` when the server sends it; else
+   `ledger_locate { paths }` (in pieces of 200), counting the distinct constructs the changed files belong to. If
+   the Code Ledger can't say, the count is left out.
 6. The lines (format.ts):
    - `pass` lines: the lenses whose findings in the latest earlier run are `fixed: true` and which are not among
-     the current findings;
+     the current findings; when the answer has `lenses` (every result, passes included), only lenses passing
+     now, and their titles come from there when the earlier finding names the lens by code only;
    - then the current findings, fail, warn, inconclusive; a finding with a path prints `path:line violation` and
      `→ change` under it; the violation is the result's `answer`, else `evidence`, else `reasoning`;
    - `… N more pass` with N = `passed` minus the `pass` lines shown;
    - `Verdict: would PASS|BLOCK · passed · warns · [inconclusive ·] blocks` (blocks = failing lenses + files
      outside the scope).
-7. Exit: 0 would pass; 1 would block (0 in Advisory mode); 2 could not audit. With `--hook`, a 2 becomes 0 unless
-   the mode is strict, so rkito being offline never stops a commit by surprise.
+7. Exit, by board V9's guard table ("a commit the audit would block"): 0 would pass; would block is 0 in Advisory
+   ("committing anyway") and Guarded ("committing anyway, logged": `work_audit` stores every run, `AuditRun`, so
+   that is the log; the CLI keeps none) and 1 in Strict only; 2 could not audit. With `--hook`, a 2 becomes 0
+   unless the mode is strict, so rkito being offline never stops a commit by surprise.
 
 Everything rkito sends is printed as text: control characters, escape sequences and bidirectional marks are
 removed (`clean` in format.ts). Tokens and diffs are never printed or logged.
@@ -89,8 +94,9 @@ All tests run locally with `npm test`; nothing reaches the network.
 - `format.test.ts`: board V6's lines exactly, a blocked change, scope-only blocks, no change intention, text safety.
 - `audit.test.ts`: end to end against the fake server and a temporary repo: staged vs working tree, exit codes,
   Advisory mode from the environment and the file, `--json`, errors, the session's resume and restart.
-- `hook.test.ts`: install, chaining and uninstall, and real `git commit`s through the built CLI: pass, block,
-  Advisory, rkito offline (Guarded lets it through, Strict stops it), `git commit -a`.
+- `hook.test.ts`: install, chaining and uninstall, the pinned hook text, and real `git commit`s through the built
+  CLI: pass; would block (Strict stops it, Guarded and Advisory commit it); rkito offline (Guarded lets it
+  through, Strict stops it); `git commit -a`.
 - `auth.test.ts`: login through a fake browser round trip (PKCE checked by the fake server), registration once,
   the 0600 file, status and logout, refresh and a refused refresh.
 - `store.test.ts`: the file store, and the real OS keychain under a test service name (skipped when the platform
@@ -101,5 +107,7 @@ All tests run locally with `npm test`; nothing reaches the network.
 
 - `work_audit` is being built in the mcp service (contract §1.3). Until it is live on eng, the audit answers
   exit 2 with rkito's refusal (`unknown_tool` or similar).
-- The earlier runs' findings in §1.3 carry the lens code; the CLI also prints the lens title when the server sends
-  it (`lens: { code, title }`).
+- The earlier runs' findings in §1.3 carry the lens code; the CLI prints the lens title from the finding
+  (`lens: { code, title }`) or, when the server sends it, from `lenses`.
+- `lenses` and `entities` on `work_audit` are being added by the mcp agent; the CLI uses them when present and
+  keeps its fallbacks (earlier-run titles, `ledger_locate`).

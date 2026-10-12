@@ -24,7 +24,8 @@ Options:
   -h, --help                  This help
   -v, --version               The version
 
-Exit codes for audit: 0 would pass (always in Advisory mode), 1 would block, 2 could not audit.`;
+Exit codes for audit: 0 would pass (and would block, in Advisory or Guarded mode), 1 would block in Strict mode,
+2 could not audit.`;
 
 /** Runs one command; answers the exit code. */
 export async function main(argv: string[], ctx: Ctx): Promise<number> {

@@ -4,9 +4,11 @@
 //   1. the change: the staged diff (`git diff --cached`), else the working tree against HEAD;
 //   2. this repo's read-only rkito session (session.ts);
 //   3. work_audit with the diff, HEAD as the base, and the changed paths;
-//   4. ledger_locate on the changed paths, for the number of entities the change touches (the first line);
+//   4. the number of entities the change touches (the first line): the answer's `entities`, else counted with
+//      ledger_locate on the changed paths;
 //   5. the answer as board V6 prints it (format.ts), or as JSON with --json.
-// Exit codes: 0 would pass (or Advisory mode), 1 would block, 2 could not audit.
+// Exit codes (board V9's guard table): 0 would pass, or would block in Advisory or Guarded mode (committing anyway;
+// in Guarded it is logged, as work_audit keeps every run); 1 would block in Strict mode; 2 could not audit.
 import { ToolError } from "./mcp";
 import { Audit, formatAudit } from "./format";
 import { GitProblem, MAX_DIFF_BYTES, gitFacts, localChange, repoName } from "./git";
@@ -66,16 +68,22 @@ export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
 
     if (opts.json) ctx.out(JSON.stringify(env.data, null, 2));
     else {
-      const n = await entities(session, change.paths);
+      const n = typeof audit.entities === "number" ? audit.entities : await entities(session, change.paths);
       for (const line of formatAudit(audit, { repo: repoName(facts.repo), entities: n })) ctx.out(line);
     }
 
     if (audit.verdict === "would_pass") return EXIT.pass;
+    // Board V9's guard table: a commit the audit would block is allowed in Advisory, allowed and logged in Guarded
+    // (work_audit keeps every run on rkito's side: that is the log), and not allowed in Strict.
     if (mode === "advisory") {
-      ctx.err("rkito: Advisory mode, so the audit doesn't block. The PR check would block this change.");
+      ctx.err("rkito: would block at the PR gate; committing anyway (advisory mode).");
       return EXIT.pass;
     }
-    if (opts.hook) ctx.err(`rkito: commit blocked (guard mode ${mode}). Fix the findings above, then commit again.`);
+    if (mode === "guarded") {
+      ctx.err("rkito: would block at the PR gate; committing anyway (guarded mode, logged: rkito keeps this audit run).");
+      return EXIT.pass;
+    }
+    ctx.err(`rkito: ${opts.hook ? "commit blocked" : "would block at the PR gate"} (strict mode). Fix the findings above, then commit again.`);
     return EXIT.block;
   } catch (e) {
     const reason =

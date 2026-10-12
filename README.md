@@ -79,8 +79,8 @@ changes anything in rkito's ledgers.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Would pass. Also: nothing to audit, and any verdict in Advisory mode. |
-| 1 | Would block: a lens fails or a file is outside the change intention's scope. |
+| 0 | Would pass, or nothing to audit. Also: would block, in Advisory or Guarded mode (see Guard mode). |
+| 1 | Would block, in Strict mode: a lens fails or a file is outside the change intention's scope. |
 | 2 | Could not audit: not signed in, not a git repository, rkito unreachable or refusing, a change over 2 MB. |
 
 ## Run it on every commit
@@ -89,9 +89,10 @@ changes anything in rkito's ledgers.
 rkito hook install
 ```
 
-This adds a git pre-commit hook to the repo. Each `git commit` then runs the audit on what is being committed,
-and stops the commit when it would block. A pre-commit hook that was already there is kept: it runs first, as
-before. `rkito hook uninstall` removes the rkito hook and puts the earlier one back.
+This adds a git pre-commit hook to the repo. Each `git commit` then runs the audit on what is being committed and
+shows you the result. What happens when it would block depends on the guard mode (below): in Advisory and Guarded
+mode the commit goes ahead, in Strict mode the hook stops it. A pre-commit hook that was already there is kept: it
+runs first, as before. `rkito hook uninstall` removes the rkito hook and puts the earlier one back.
 
 To commit once without the audit: `git commit --no-verify`.
 
@@ -106,8 +107,18 @@ reads the same.
 
 | | Advisory | Guarded | Strict |
 | --- | --- | --- | --- |
-| The audit would block | exit 0, the commit goes ahead | exit 1, the hook stops the commit | exit 1, the hook stops the commit |
+| The audit would block | Allowed: exit 0, the commit goes ahead | Allowed and logged: exit 0, the commit goes ahead | Not allowed: exit 1, the hook stops the commit |
 | rkito can't audit | exit 2; the hook lets the commit go ahead | exit 2; the hook lets the commit go ahead | exit 2; the hook stops the commit |
+
+When the audit would block in Advisory or Guarded mode, you still see every finding, then:
+
+```
+rkito: would block at the PR gate; committing anyway (guarded mode, logged: rkito keeps this audit run).
+```
+
+"Logged" means rkito keeps every audit run on its side, so the run stays visible in the change intention's
+history and for review; the CLI writes no log of its own. The rkito/cda check on your pull request will still
+block the change until the findings are fixed.
 
 ```
 mkdir -p .rkito && echo advisory > .rkito/guard-mode

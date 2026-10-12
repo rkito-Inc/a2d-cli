@@ -54,6 +54,10 @@ export interface Audit {
   passed: number;
   scope: { inside: number; total: number; outside: string[]; chi: ChiRef | null };
   findings: LensResult[];
+  /** Every lens result, passes included, with code and title (newer servers; optional). */
+  lenses?: LensResult[];
+  /** How many entities the change touches (newer servers; optional, else the CLI counts with ledger_locate). */
+  entities?: number;
   heldWrites?: number;
   fixedHeldWrites?: number;
   earlierRuns?: { uid?: string; at?: string; verdict?: string; findings?: EarlierFinding[] }[];
@@ -127,10 +131,15 @@ export function formatAudit(a: Audit, h: Header): string[] {
   const findings = [...(a.findings ?? [])].sort((x, y) => (ORDER[x.result] ?? 3) - (ORDER[y.result] ?? 3));
   const open = new Set(findings.map((f) => lensCode(f.lens)));
   const latest = [...(a.earlierRuns ?? [])].sort((x, y) => String(y.at ?? "").localeCompare(String(x.at ?? "")))[0];
+  // The full lens list (newer servers): titles for earlier findings that name the lens by code only, and which
+  // lenses pass now.
+  const all = new Map((a.lenses ?? []).map((l) => [lensCode(l.lens), l] as const));
   const fixed = new Map<string, string>();
   for (const f of latest?.findings ?? []) {
     const code = lensCode(f.lens, f.code);
-    if (f.fixed && code && !open.has(code) && !fixed.has(code)) fixed.set(code, lensTitle(f.lens, f.title));
+    const now = all.get(code);
+    if (now && now.result !== "pass") continue;
+    if (f.fixed && code && !open.has(code) && !fixed.has(code)) fixed.set(code, lensTitle(f.lens, f.title) || (now ? lensTitle(now.lens) : ""));
   }
   for (const [code, title] of fixed) lines.push(row("pass", code, title));
 

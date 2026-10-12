@@ -139,18 +139,26 @@ describe("the hook on commit", () => {
     expect(f.calls.find((x) => x.name === "work_audit")!.args.diff).toContain("+export const refund = ");
   });
 
-  it("stops a change that would block (Guarded), and lets it through in Advisory mode", async () => {
+  it("a change that would block: stopped in Strict mode only; Guarded commits it and says it is logged; Advisory commits it (board V9)", async () => {
     f.tools.work_audit = () => ({ data: { audit: blockedAudit() } });
     const c = await installed();
     const before = git(repo, "rev-parse", "HEAD");
-    const blocked = await commit(c.home);
-    expect(blocked.status).toBe(1);
-    expect(blocked.stderr).toContain("rkito: commit blocked (guard mode guarded)");
+    const strict = await commit(c.home, { RKITO_GUARD_MODE: "strict" });
+    expect(strict.status).not.toBe(0);
+    expect(strict.stderr).toContain("rkito: commit blocked (strict mode). Fix the findings above, then commit again.");
     expect(git(repo, "rev-parse", "HEAD")).toBe(before);
+
+    const guarded = await commit(c.home);
+    expect(guarded.status).toBe(0);
+    expect(guarded.stderr).toContain("Verdict: would BLOCK");
+    expect(guarded.stderr).toContain("rkito: would block at the PR gate; committing anyway (guarded mode, logged: rkito keeps this audit run).");
+    const afterGuarded = git(repo, "rev-parse", "HEAD");
+    expect(afterGuarded).not.toBe(before);
 
     const advisory = await commit(c.home, { RKITO_GUARD_MODE: "advisory" });
     expect(advisory.status).toBe(0);
-    expect(git(repo, "rev-parse", "HEAD")).not.toBe(before);
+    expect(advisory.stderr).toContain("committing anyway (advisory mode)");
+    expect(git(repo, "rev-parse", "HEAD")).not.toBe(afterGuarded);
   });
 
   it("when rkito can't be reached the commit goes ahead, except in Strict mode", async () => {

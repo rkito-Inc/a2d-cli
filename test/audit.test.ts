@@ -85,36 +85,50 @@ describe("rkito audit --local", () => {
     expect(f.calls).toEqual([]);
   });
 
-  it("exit 1 when it would block, in Guarded and Strict mode", async () => {
+  it("would block: exit 1 in Strict mode only; Guarded prints the findings, says it is logged, and exits 0 (board V9)", async () => {
     stage();
     f.tools.work_audit = () => ({ data: { audit: blockedAudit() } });
-    for (const mode of ["guarded", "strict"]) {
-      const c = await ctxFor(f, repo, { RKITO_GUARD_MODE: mode });
-      expect(await main(["audit", "--local"], c.ctx)).toBe(1);
-      expect(c.out.at(-1)).toBe("Verdict: would BLOCK · 11 pass · 1 warn · 3 block");
-    }
+    const strict = await ctxFor(f, repo, { RKITO_GUARD_MODE: "strict" });
+    expect(await main(["audit", "--local"], strict.ctx)).toBe(1);
+    expect(strict.out.at(-1)).toBe("Verdict: would BLOCK · 11 pass · 1 warn · 3 block");
+    expect(strict.err).toEqual(["rkito: would block at the PR gate (strict mode). Fix the findings above, then commit again."]);
+
+    const guarded = await ctxFor(f, repo); // the default mode
+    expect(await main(["audit", "--local"], guarded.ctx)).toBe(0);
+    expect(guarded.out.at(-1)).toBe("Verdict: would BLOCK · 11 pass · 1 warn · 3 block");
+    expect(guarded.out).toContain("                 → Read card data with VaultClient.cardFor().");
+    expect(guarded.err).toEqual(["rkito: would block at the PR gate; committing anyway (guarded mode, logged: rkito keeps this audit run)."]);
   });
 
-  it("never exit 1 in Advisory mode, from RKITO_GUARD_MODE or .rkito/guard-mode", async () => {
+  it("Advisory mode never exits 1; the mode comes from RKITO_GUARD_MODE, else .rkito/guard-mode", async () => {
     stage();
     f.tools.work_audit = () => ({ data: { audit: blockedAudit() } });
     const byEnv = await ctxFor(f, repo, { RKITO_GUARD_MODE: "advisory" });
     expect(await main(["audit", "--local"], byEnv.ctx)).toBe(0);
-    expect(byEnv.err.join("\n")).toMatch(/Advisory mode/);
+    expect(byEnv.err).toEqual(["rkito: would block at the PR gate; committing anyway (advisory mode)."]);
 
     mkdirSync(join(repo, ".rkito"));
-    writeFileSync(join(repo, ".rkito", "guard-mode"), "advisory\n");
+    writeFileSync(join(repo, ".rkito", "guard-mode"), "strict\n");
     const byFile = await ctxFor(f, repo);
-    expect(await main(["audit", "--local"], byFile.ctx)).toBe(0);
+    expect(await main(["audit", "--local"], byFile.ctx)).toBe(1);
     // The environment wins over the file.
-    const strict = await ctxFor(f, repo, { RKITO_GUARD_MODE: "strict" });
-    expect(await main(["audit", "--local"], strict.ctx)).toBe(1);
+    const advisory = await ctxFor(f, repo, { RKITO_GUARD_MODE: "advisory" });
+    expect(await main(["audit", "--local"], advisory.ctx)).toBe(0);
   });
 
-  it("--json prints rkito's answer, and keeps the exit code", async () => {
+  it("uses the answer's entity count when the server sends it, without asking the Code Ledger", async () => {
+    stage();
+    f.tools.work_audit = () => ({ data: { audit: { ...boardAudit(), entities: 5 } } });
+    const c = await ctxFor(f, repo);
+    expect(await main(["audit", "--local"], c.ctx)).toBe(0);
+    expect(c.out[0]).toBe("rkito · payments-platform · 5 entities · 14 lenses · CHI-0143 (approved)");
+    expect(f.calls.map((x) => x.name)).not.toContain("ledger_locate");
+  });
+
+  it("--json prints rkito's answer, and keeps the exit code (1: would block in Strict mode)", async () => {
     stage();
     f.tools.work_audit = () => ({ data: { audit: blockedAudit() } });
-    const c = await ctxFor(f, repo);
+    const c = await ctxFor(f, repo, { RKITO_GUARD_MODE: "strict" });
     expect(await main(["audit", "--local", "--json"], c.ctx)).toBe(1);
     expect(JSON.parse(c.out.join("\n"))).toEqual({ audit: blockedAudit() });
     expect(f.calls.map((x) => x.name)).not.toContain("ledger_locate");

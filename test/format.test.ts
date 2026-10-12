@@ -57,6 +57,18 @@ describe("the audit in the terminal (board V6)", () => {
     expect(lines).toContain("  … 12 more pass");
   });
 
+  it("with the full lens list (newer servers): titles for code-only earlier findings, and only lenses passing now", () => {
+    const pass = (code: string, title: string) => ({ lens: { code, title }, result: "pass" as const, judge: "rkito" });
+    const a = {
+      ...boardAudit(),
+      lenses: [pass("DS-004", "Card data only through the vault API"), { lens: { code: "RS-002", title: "Every external call has a timeout" }, result: "inconclusive" as const }],
+      earlierRuns: [{ at: "2026-10-12T01:12:00Z", findings: [{ code: "DS-004", result: "fail", fixed: true }, { code: "RS-002", result: "fail", fixed: true }] }],
+    };
+    const lines = formatAudit(a, { repo: "r" });
+    expect(lines).toContain("  pass   DS-004  Card data only through the vault API");
+    expect(lines.some((l) => l.includes("pass   RS-002"))).toBe(false);
+  });
+
   it("names the change intention's state in words", () => {
     expect(chiLabel({ code: "CHI-0151", status: "in_review" })).toBe("CHI-0151 (in review)");
     expect(chiLabel({ name: "partial-refunds", status: "needs_decision" })).toBe("partial-refunds (needs a decision)");

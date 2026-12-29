@@ -9,6 +9,7 @@
 //   5. the answer as board V6 prints it (format.ts), or as JSON with --json.
 // Exit codes (board V9's guard table): 0 would pass, or would block in Advisory or Guarded mode (committing anyway;
 // in Guarded it is logged, as work_audit keeps every run); 1 would block in Strict mode; 2 could not audit.
+import { SignInError } from "./auth";
 import { ToolError } from "./mcp";
 import { Audit, formatAudit } from "./format";
 import { GitProblem, MAX_DIFF_BYTES, gitFacts, localChange, repoName } from "./git";
@@ -45,6 +46,26 @@ async function entities(session: RepoSession, paths: string[]): Promise<number |
   }
 }
 
+/** What to do about a sign-in rkito no longer takes. An agent asks for a new token, which works or says why not. */
+async function signedOut(ctx: Ctx): Promise<string> {
+  const agent = (await ctx.auth().current())?.tokens;
+  if (!agent?.agent) return "rkito asked to sign in again. Run: rkito login";
+  try {
+    await ctx.auth().agentToken(agent);
+    return "rkito ended this agent's token; it has a new one. Run the command again";
+  } catch (e) {
+    return whyAgentRefused(e);
+  }
+}
+
+/** Why an enrolled agent got no token, and what helps. */
+export function whyAgentRefused(e: unknown): string {
+  if (!(e instanceof SignInError)) return `rkito could not be reached (${(e as Error)?.message ?? e})`;
+  if (e.code === "authorization_pending") return "this agent is waiting for an approver in rkito. Try again once it is approved";
+  if (e.code === "invalid_client") return `rkito no longer takes this agent's key: ${e.message}. Get a new code on the agent's page in rkito, then run: rkito agent enroll <code>`;
+  return `rkito refused this agent: ${e.message}`;
+}
+
 export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
   let mode: ReturnType<typeof guardMode>["mode"] = "guarded";
   try {
@@ -60,7 +81,7 @@ export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
     if (bytes > MAX_DIFF_BYTES) throw new CannotAudit(`the change is ${(bytes / 1048576).toFixed(1)} MB; rkito audits up to 2 MB at a time`);
 
     const token = await ctx.auth().accessToken();
-    if (!token) throw new CannotAudit("you're not signed in to rkito. Run: rkito login");
+    if (!token) throw new CannotAudit("you're not signed in to rkito. Run: rkito login (an agent: rkito agent enroll <code>)");
     const session = new RepoSession({ mcpUrl: ctx.mcpUrl, token, config: ctx.config(), client: ctx.client, fetch: ctx.mcpFetch }, facts);
     const env = await session.call("work_audit", { diff: change.diff, base: facts.commit, paths: change.paths });
     const audit: Audit | undefined = env?.data?.audit;
@@ -87,7 +108,7 @@ export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
     return EXIT.block;
   } catch (e) {
     const reason =
-      e instanceof ToolError ? (e.code === "signed_out" ? "rkito asked to sign in again. Run: rkito login" : `${e.code}: ${e.reason}`) : e instanceof CannotAudit || e instanceof GitProblem ? e.message : `rkito could not be reached (${(e as Error)?.message ?? e})`;
+      e instanceof ToolError ? (e.code === "signed_out" ? await signedOut(ctx) : `${e.code}: ${e.reason}`) : e instanceof SignInError ? whyAgentRefused(e) : e instanceof CannotAudit || e instanceof GitProblem ? e.message : `rkito could not be reached (${(e as Error)?.message ?? e})`;
     if (opts.json) ctx.out(JSON.stringify({ error: { reason } }, null, 2));
     ctx.err(`rkito: could not audit: ${reason}`);
     if (opts.hook && mode !== "strict") {

@@ -6,8 +6,8 @@
 // RKITO_TOKEN_STORE=file), the tokens go in ~/.rkito/credentials.json, readable by the owner only (mode 0600; on
 // Windows the file is in your profile folder, which only you can read). `rkito status` says which one is in use.
 //
-// Everything else (the client id rkito gave this CLI, the session held per repo) goes in ~/.rkito/config.json: names,
-// not credentials.
+// An enrolled agent's private key is part of its sign-in and is kept in the same place. Everything else (the session held
+// per repo) goes in ~/.rkito/config.json: names, not credentials.
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -37,9 +37,8 @@ function readJson<T>(path: string): T | undefined {
   }
 }
 
-/** ~/.rkito/config.json: the registered client per sign-in server, the session held per repo. */
+/** ~/.rkito/config.json: the session held per repo. */
 export interface Config {
-  clients?: Record<string, string>;
   sessions?: Record<string, string>;
 }
 

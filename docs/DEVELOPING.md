@@ -11,6 +11,7 @@ the same tools agents call, and never writes to the ledgers.
 It follows design board V6 ("Local audit", the terminal) and the V5–V9 contract, §1.3 (`work_audit`) and §3 (the
 CLI's part):
 - `rkito login`, `logout`, `status`: OAuth 2.1 for a public client, as the extension signs in;
+- `rkito agent enroll <code>`: makes the machine a headless agent (agent provisioning, step 5);
 - `rkito audit --local`: the staged diff, else the working tree against HEAD, sent to `work_audit` on the repo's
   read-only session; printed as board V6 prints it; exit 0 / 1 / 2 by board V9's guard table (which overrides
   the contract's first "exit 1 on would_block");
@@ -40,11 +41,12 @@ Against another MCP server (a local one, say): `rkito --mcp-url http://127.0.0.1
 | Path | What |
 | --- | --- |
 | `src/bin.ts` | The executable: builds the real context and runs the command |
-| `src/cli.ts` | The commands and their help: login, logout, status, audit, hook |
+| `src/cli.ts` | The commands and their help: login, logout, status, agent enroll, audit, hook |
 | `src/ctx.ts` | What a command runs with (cwd, env, output, MCP address, auth, files); tests make their own |
 | `src/oauth.ts` | OAuth 2.1 for a public client: discovery URLs, PKCE, the authorization request, the redirect check, token forms (pure). Copied from the extension |
-| `src/auth.ts` | Sign in and out: discovery, dynamic client registration, the browser round trip on a loopback address, refresh. Adapted from the extension's `signIn.ts` |
-| `src/store.ts` | Where things are kept: the sign-in in the OS keychain (`@napi-rs/keyring`) or `~/.rkito/credentials.json` (0600); `~/.rkito/config.json` for the client id and sessions |
+| `src/auth.ts` | Sign in and out: discovery, the browser round trip on a loopback address, refresh; enrolling an agent and its tokens. Adapted from the extension's `signIn.ts` |
+| `src/agentKey.ts` | An agent's key pair and the statement signed with it (`private_key_jwt`, RFC 7523) (pure) |
+| `src/store.ts` | Where things are kept: the sign-in in the OS keychain (`@napi-rs/keyring`) or `~/.rkito/credentials.json` (0600); `~/.rkito/config.json` for sessions |
 | `src/mcp.ts` | One MCP tool call in the current revision (2026-07-28): the request, and the A2D envelope or refusal (pure). Copied from the extension |
 | `src/session.ts` | The repo's read-only session: start, resume each run, restart when gone. Adapted from the extension's `workspaceSession.ts` |
 | `src/git.ts` | The repo's facts (root, owner/name, HEAD, branch) and the change to audit |
@@ -58,10 +60,34 @@ Against another MCP server (a local one, say): `rkito --mcp-url http://127.0.0.1
 Code copied from the extension says so at the top of the file; keep the copies in step by hand when the extension
 changes (the CLI does not depend on that repo).
 
+## How signing in works
+
+**The client id is an address.** The CLI registers nowhere. Its `client_id` is `https://rkito.com/oauth/cli.json`, a
+Client ID Metadata Document in the www repo (`public/oauth/cli.json`) that rkito's sign-in server reads: the name
+people see on the consent page, and the loopback redirect. A change to `REDIRECT_PATH` must be live there first. The api
+knows this client by that address, so orgs don't ask an approver about it. A sign-in made by an older version keeps the
+client id it registered with until it ends.
+
+**An agent** (`src/auth.ts` `enroll`, `agentToken`):
+1. The enrollment endpoint is `x-rkito-agent-enrollment-endpoint` in the sign-in server's metadata.
+2. A P-256 key pair is made; `POST { code, jwk }` sends the public members only. The answer's `client_id` and the
+   private key are saved before anything else, since the code is now used.
+3. A token is asked for with `grant_type=client_credentials` and a statement signed with the key (audience: the token
+   endpoint; 2 minutes; a new `jti` each time). It lasts 5 minutes and has no refresh token: near its end the CLI asks
+   again. If you are testing with a clock set wrong, the statement is refused.
+4. A refusal never deletes the key: an agent waiting for an approver, or paused, uses it again later.
+   `whyAgentRefused` (`src/audit.ts`) turns `authorization_pending`, `invalid_client` and `invalid_grant` into what to do.
+
+## Publishing
+
+`@rkito/cli` is published on public npm under PolyForm Shield 1.0.0 (`LICENSE`, with the `Required Notice` line).
+`npm pack --dry-run` lists what goes out: the bundle, README, LICENSE and package.json. www's client document must be
+live before a release.
+
 ## How the audit is put together
 
 1. `git diff --cached` (the hook: only this); if empty, `git diff HEAD`. Over 2 MB: exit 2.
-2. A current access token (refreshed a minute before its end).
+2. A current access token (renewed a minute before its end).
 3. The session: the handle held in `~/.rkito/config.json` for this MCP server and repo is resumed with
    `session_start { resume }`, so rkito records this run's branch and commit; when there is none, or it is gone,
    `session_start { name: "cli" }` (no `chi`: rkito finds the change intention from the branch), and when that name
@@ -97,8 +123,9 @@ All tests run locally with `npm test`; nothing reaches the network.
 - `hook.test.ts`: install, chaining and uninstall, the pinned hook text, and real `git commit`s through the built
   CLI: pass; would block (Strict stops it, Guarded and Advisory commit it); rkito offline (Guarded lets it
   through, Strict stops it); `git commit -a`.
-- `auth.test.ts`: login through a fake browser round trip (PKCE checked by the fake server), registration once,
+- `auth.test.ts`: login through a fake browser round trip (PKCE checked by the fake server), the client id,
   the 0600 file, status and logout, refresh and a refused refresh.
+- `agent.test.ts`: enrolling and signing in as an agent; the fake server checks each signed statement as rkito's does.
 - `store.test.ts`: the file store, and the real OS keychain under a test service name (skipped when the platform
   has none, or under `CI`).
 - `oauth.test.ts`, `mcp.test.ts`: copied from the extension.

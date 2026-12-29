@@ -1,7 +1,7 @@
 // Test fakes: rkito's MCP server and sign-in server on a loopback port, a git repo in a temporary folder, and a CLI
 // context that captures what it prints. Nothing here reaches the network.
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createPublicKey, verify, type JsonWebKey } from "node:crypto";
 import { mkdtempSync as mkdtemp, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -34,7 +34,10 @@ export interface FakeRkito {
   calls: ToolCall[];
   tools: Record<string, ToolHandler>;
   /** OAuth: what the sign-in server saw. */
-  registrations: any[];
+  enrollments: any[];
+  /** Agents: the one-time codes that work, and what a key signing in is told instead of a token. */
+  codes: Set<string>;
+  agentRefusal?: { status: number; error: string; error_description: string };
   tokenRequests: URLSearchParams[];
   /** OAuth: the code challenge of the last authorization request. */
   lastChallenge?: string;
@@ -52,8 +55,23 @@ const body = (req: IncomingMessage) =>
 export const fakeJwt = (claims: Record<string, unknown>) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
 
 export async function fakeRkito(): Promise<FakeRkito> {
-  const f: FakeRkito = { url: "", calls: [], tools: {}, registrations: [], tokenRequests: [], close: async () => undefined };
+  const f: FakeRkito = { url: "", calls: [], tools: {}, enrollments: [], codes: new Set(), tokenRequests: [], close: async () => undefined };
   let issued = 0;
+  const agentKeys = new Map<string, JsonWebKey>();
+  const seen = new Set<string>();
+  /** The agent an assertion proves, checked as auth checks it (RFC 7523): the key, who it is for, its life, used once. */
+  const provenAgent = (assertion: string): string | undefined => {
+    const [h, c, s] = assertion.split(".");
+    const read = (p: string) => JSON.parse(Buffer.from(p, "base64url").toString("utf8"));
+    const claims = read(c);
+    const jwk = agentKeys.get(claims.iss);
+    const now = Date.now() / 1000;
+    if (!jwk || read(h).alg !== "ES256" || claims.sub !== claims.iss || claims.aud !== `${f.url}/auth/token` || seen.has(claims.jti)) return undefined;
+    if (!(claims.exp > now && claims.exp <= now + 300)) return undefined;
+    seen.add(claims.jti);
+    const key = { key: createPublicKey({ key: jwk, format: "jwk" }), dsaEncoding: "ieee-p1363" as const };
+    return verify("sha256", Buffer.from(`${h}.${c}`), key, Buffer.from(s, "base64url")) ? claims.iss : undefined;
+  };
   const server: Server = createServer(async (req, res) => {
     const u = new URL(req.url ?? "/", f.url);
     const json = (status: number, v: unknown) => {
@@ -67,14 +85,18 @@ export async function fakeRkito(): Promise<FakeRkito> {
         issuer: `${f.url}/auth`,
         authorization_endpoint: `${f.url}/auth/authorize`,
         token_endpoint: `${f.url}/auth/token`,
-        registration_endpoint: `${f.url}/auth/register`,
+        client_id_metadata_document_supported: true,
+        "x-rkito-agent-enrollment-endpoint": `${f.url}/auth/enroll`,
         code_challenge_methods_supported: ["S256"],
         authorization_response_iss_parameter_supported: true,
       });
-    if (u.pathname === "/auth/register") {
-      const reg = JSON.parse(await body(req));
-      f.registrations.push(reg);
-      return json(201, { client_id: `client_${f.registrations.length}`, ...reg });
+    if (u.pathname === "/auth/enroll") {
+      const asked = JSON.parse(await body(req));
+      f.enrollments.push(asked);
+      if (!f.codes.delete(asked.code)) return json(400, { error: "invalid_grant", error_description: "the code has already been used" });
+      const client_id = `rkito_ak_${f.enrollments.length}`;
+      agentKeys.set(client_id, asked.jwk);
+      return json(201, { client_id, issuer: `${f.url}/auth`, token_endpoint: `${f.url}/auth/token`, token_endpoint_auth_method: "private_key_jwt", resource: f.url, org: "org_demo", expires_at: "2027-03-29T10:00:00.000Z" });
     }
     if (u.pathname === "/auth/authorize") {
       // Signs the person straight in: back to the loopback redirect with a code, the state and the issuer.
@@ -94,6 +116,11 @@ export async function fakeRkito(): Promise<FakeRkito> {
         if (challenge !== f.lastChallenge) return json(400, { error: "invalid_grant", error_description: "PKCE verifier does not match" });
       }
       if (form.get("grant_type") === "refresh_token" && form.get("refresh_token") === "revoked") return json(400, { error: "invalid_grant", error_description: "the refresh token was revoked" });
+      if (form.get("grant_type") === "client_credentials") {
+        if (!provenAgent(form.get("client_assertion") ?? "")) return json(401, { error: "invalid_client", error_description: "the assertion was refused" });
+        if (f.agentRefusal) return json(f.agentRefusal.status, { error: f.agentRefusal.error, error_description: f.agentRefusal.error_description });
+        return json(200, { access_token: "good-token", token_type: "Bearer", expires_in: 300, scope: "ledgers.read" });
+      }
       issued++;
       return json(200, { access_token: fakeJwt({ org: "org_demo", sub: "usr_1", scope: "ledgers.read", n: issued }), token_type: "Bearer", expires_in: 3600, refresh_token: `refresh_${issued}`, scope: "ledgers.read" });
     }

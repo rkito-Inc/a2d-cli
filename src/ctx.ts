@@ -42,7 +42,7 @@ export function makeCtx(o: CtxOptions): Ctx {
   const err = o.err ?? ((l: string) => process.stderr.write(l + "\n"));
   const config = new ConfigFile(home);
   const tokens = new TokenStore(home, env);
-  const auth = new Auth({ mcpUrl, tokens, config, fetch: o.fetch, openBrowser: o.openBrowser, say: err });
+  const auth = new Auth({ mcpUrl, tokens, fetch: o.fetch, openBrowser: o.openBrowser, say: err });
   return {
     cwd: o.cwd ?? process.cwd(),
     env,

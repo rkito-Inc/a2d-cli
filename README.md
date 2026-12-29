@@ -192,3 +192,13 @@ included, except to provide a product that competes with rkito.
 ## For developers
 
 See [docs/DEVELOPING.md](docs/DEVELOPING.md).
+
+## Releasing
+
+`@rkito/cli` is published to npm only by the `publish` workflow (`.github/workflows/publish.yml`), when a version tag is pushed:
+
+1. Set `version` in `package.json` and merge it to `main`.
+2. Tag that commit `vX.Y.Z` (the tag must equal the version) and push the tag.
+3. The workflow installs, type-checks, tests, shows what will be published (`npm pack --dry-run`) and publishes with public access. From a public repository it adds npm provenance.
+
+A version can be published once. The first release used a short-lived `NPM_TOKEN` secret; after it, npm trusted publishing (GitHub OIDC) for this workflow replaces the token, which is then deleted. The workflow runs in the `npm` environment, so releases can require an approval there.

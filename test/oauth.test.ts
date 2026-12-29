@@ -2,7 +2,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  CLIENT_NAME,
   StoredTokens,
   authorizeUrl,
   codeTokenForm,
@@ -11,7 +10,6 @@ import {
   readClaims,
   readRedirect,
   refreshTokenForm,
-  registrationBody,
   serverProblem,
   storeTokens,
   wellKnown,
@@ -22,7 +20,7 @@ const server = {
   issuer: "https://auth-eng.rkito.com",
   authorization_endpoint: "https://auth-eng.rkito.com/authorize",
   token_endpoint: "https://auth-eng.rkito.com/token",
-  registration_endpoint: "https://auth-eng.rkito.com/register",
+  client_id_metadata_document_supported: true,
   code_challenge_methods_supported: ["S256"],
   authorization_response_iss_parameter_supported: true,
 };
@@ -36,22 +34,12 @@ describe("discovery", () => {
 
   it("accepts eng's sign-in server, and says why when a server won't do", () => {
     expect(serverProblem(server)).toBeUndefined();
-    expect(serverProblem({ ...server, registration_endpoint: undefined })).toMatch(/register/);
+    expect(serverProblem({ ...server, client_id_metadata_document_supported: undefined })).toMatch(/client documents/);
     expect(serverProblem({ ...server, code_challenge_methods_supported: ["plain"] })).toMatch(/S256/);
   });
 });
 
-describe("registration and the authorization request", () => {
-  it("registers as a public client with a loopback redirect", () => {
-    expect(registrationBody()).toEqual({
-      client_name: CLIENT_NAME,
-      redirect_uris: ["http://127.0.0.1/callback"],
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      token_endpoint_auth_method: "none",
-    });
-  });
-
+describe("the authorization request", () => {
   it("PKCE: the challenge is the verifier's SHA-256, base64url", () => {
     const { verifier, challenge } = newPkce();
     expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);

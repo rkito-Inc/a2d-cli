@@ -1,12 +1,13 @@
 // The rkito command: sign in, audit the change about to be committed, and the git hook that runs the audit.
 import { parseArgs } from "node:util";
-import { runAudit, EXIT } from "./audit";
+import { runAudit, whyAgentRefused, EXIT } from "./audit";
 import { SignInError } from "./auth";
 import type { Ctx } from "./ctx";
 import { GitProblem, gitFacts } from "./git";
 import { guardMode } from "./guard";
 import { HookProblem, hookInstalled, installHook, uninstallHook } from "./hook";
 import { readClaims } from "./oauth";
+import type { StoreKind } from "./store";
 
 export const USAGE = `rkito: your design authority, from the command line.
 
@@ -14,6 +15,8 @@ Usage:
   rkito login                 Sign in to rkito in your browser
   rkito logout                Forget the sign-in on this machine
   rkito status                Who is signed in, where the sign-in is kept, and this repo's guard mode and hook
+  rkito agent enroll <code>   Make this machine an agent registered in rkito, with the one-time code rkito showed
+  rkito agent headers         Print the enrolled agent's Authorization header as JSON, for an MCP client's headersHelper
   rkito audit --local         Audit the change about to be committed (staged, else the working tree against HEAD)
       --json                  Print rkito's answer as JSON
   rkito hook install          Run the audit before each commit (a git pre-commit hook; an existing hook is kept)
@@ -24,6 +27,8 @@ Options:
   -h, --help                  This help
   -v, --version               The version
 
+Exit codes for agent enroll: 0 enrolled (also when an approver still has to say yes), 2 not enrolled, or no sign-in yet.
+Exit codes for agent headers: 0 printed, 2 no token (the reason is on stderr, and nothing is printed).
 Exit codes for audit: 0 would pass (and would block, in Advisory or Guarded mode), 1 would block in Strict mode,
 2 could not audit.`;
 
@@ -63,11 +68,16 @@ export async function main(argv: string[], ctx: Ctx): Promise<number> {
     case "login":
       return login(ctx);
     case "logout":
-      await ctx.auth().logout();
-      ctx.out("Signed out of rkito on this machine.");
-      return 0;
+      return logout(ctx);
     case "status":
       return status(ctx);
+    case "agent":
+      if (sub === "headers" && positionals.length === 2) return headers(ctx);
+      if (sub !== "enroll" || positionals.length !== 3) {
+        ctx.err("rkito: rkito agent enroll <code>, with the one-time code from the agent's page in rkito, or rkito agent headers.");
+        return EXIT.error;
+      }
+      return enroll(ctx, positionals[2]);
     case "audit":
       if (!values.local) {
         ctx.err("rkito: say what to audit: rkito audit --local (the change about to be committed).");
@@ -82,12 +92,66 @@ export async function main(argv: string[], ctx: Ctx): Promise<number> {
   }
 }
 
+const keptIn = (ctx: Ctx, kind: StoreKind) => (kind === "keychain" ? "your OS keychain" : `${ctx.tokens().filePath()} (readable by you only)`);
+
+async function logout(ctx: Ctx): Promise<number> {
+  const agent = (await ctx.tokens().load())?.tokens.agent;
+  await ctx.auth().logout();
+  ctx.out("Signed out of rkito on this machine.");
+  if (agent) ctx.out("The agent's key is gone from here, and coming back needs a new code. To stop the key in rkito too, end it on the agent's page.");
+  return 0;
+}
+
+async function enroll(ctx: Ctx, code: string): Promise<number> {
+  let done;
+  try {
+    done = await ctx.auth().enroll(code);
+  } catch (e) {
+    ctx.err(`rkito: not enrolled: ${e instanceof SignInError ? e.message : `rkito could not be reached (${(e as Error)?.message ?? e})`}`);
+    return EXIT.error;
+  }
+  const { tokens, kind, replaced } = done;
+  ctx.out(`Enrolled: this machine is now the agent${tokens.agent!.org ? ` (org ${tokens.agent!.org})` : ""}.`);
+  ctx.out(`Its key was made here and is kept in ${keptIn(ctx, kind)}.`);
+  if (replaced) ctx.out(replaced === "person" ? "It replaces your own sign-in on this machine." : "It replaces the agent that was enrolled on this machine.");
+  if (tokens.agent!.endsAt) ctx.out(`The key works until ${tokens.agent!.endsAt.slice(0, 10)}; after that, enroll again with a new code.`);
+  try {
+    await ctx.auth().agentToken(tokens);
+    ctx.out("Signed in as the agent.");
+    return 0;
+  } catch (e) {
+    if (e instanceof SignInError && e.code === "authorization_pending") {
+      ctx.out("An approver in rkito has not said yes: the agent has no access until then. There is nothing more to do here.");
+      return 0;
+    }
+    ctx.err(`rkito: enrolled, but not signed in yet: ${whyAgentRefused(e)}`);
+    return EXIT.error;
+  }
+}
+
+/** For an MCP client's headersHelper: the header alone on stdout, or nothing there and the reason on stderr. */
+async function headers(ctx: Ctx): Promise<number> {
+  // Claude Code names the server it asks for: the agent's token goes to rkito's MCP server only.
+  const asked = ctx.env.CLAUDE_CODE_MCP_SERVER_URL;
+  if (asked && (!URL.canParse(asked) || new URL(asked).origin !== new URL(ctx.mcpUrl).origin)) {
+    ctx.err(`rkito: no token for ${asked}: this machine's rkito is ${ctx.mcpUrl} (set another with --mcp-url).`);
+    return EXIT.error;
+  }
+  try {
+    ctx.out(JSON.stringify(await ctx.auth().agentHeaders()));
+    return 0;
+  } catch (e) {
+    ctx.err(`rkito: no token: ${e instanceof SignInError && e.code === "not_enrolled" ? e.message : whyAgentRefused(e)}`);
+    return EXIT.error;
+  }
+}
+
 async function login(ctx: Ctx): Promise<number> {
   try {
     const { tokens, kind } = await ctx.auth().login();
     const claims = readClaims(tokens.accessToken);
     ctx.out(`Signed in to rkito${claims.org ? ` (org ${claims.org})` : ""}.`);
-    ctx.out(kind === "keychain" ? "The sign-in is kept in your OS keychain." : `The sign-in is kept in ${ctx.tokens().filePath()} (readable by you only).`);
+    ctx.out(`The sign-in is kept in ${keptIn(ctx, kind)}.`);
     return 0;
   } catch (e) {
     const reason = e instanceof SignInError ? e.message : `rkito could not be reached (${(e as Error)?.message ?? e})`;
@@ -101,7 +165,13 @@ async function status(ctx: Ctx): Promise<number> {
   ctx.out(`MCP server   ${ctx.mcpUrl}`);
   const found = await ctx.auth().current();
   if (!found) ctx.out("Signed in    no (run rkito login)");
-  else {
+  else if (found.tokens.agent) {
+    const { clientId, org, endsAt } = found.tokens.agent;
+    const scope = found.tokens.scope;
+    ctx.out(`Enrolled     as an agent${org ? ` · org ${org}` : ""}${scope ? ` · may ${scope.split(" ").join(", ")}` : " · not signed in yet"}`);
+    ctx.out(`Agent key    ${clientId}${endsAt ? ` · until ${endsAt.slice(0, 10)}` : ""}`);
+    ctx.out(`Kept in      ${found.kind === "keychain" ? "the OS keychain" : `${ctx.tokens().filePath()} (readable by you only)`}`);
+  } else {
     const c = readClaims(found.tokens.accessToken);
     const scope = found.tokens.scope ?? c.scope;
     ctx.out(`Signed in    yes${c.org ? ` · org ${c.org}` : ""}${scope ? ` · may ${scope.split(" ").join(", ")}` : ""}`);

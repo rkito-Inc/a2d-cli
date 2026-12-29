@@ -1,13 +1,16 @@
 // Copied from rkito-Inc/a2d-vscode src/oauth.ts (F1, 2026-10-12) and kept in step with it by hand: the CLI and the
-// extension sign in the same way. Changes here: the client's name, and where the tokens are kept (see store.ts).
+// extension sign in the same way. Changes here: the client's id, where the tokens are kept (see store.ts), and an
+// enrolled agent's key (agentKey.ts).
 //
 // OAuth 2.1 for a public client (F1, Sign in), the parts that need no network or editor: PKCE (RFC 7636),
 // the authorization request with its resource (RFC 8707), the response check including the issuer (RFC 9207),
 // the token requests, and reading a token's claims for display. Pure, so it is unit tested. rkito's sign-in server
 // is found from the MCP server's protected-resource metadata (RFC 9728) and its own metadata (RFC 8414).
 import { createHash, randomBytes } from "node:crypto";
+import type { AgentKey } from "./agentKey";
 
-export const CLIENT_NAME = "rkito CLI";
+/** This client's id: the address of the document that describes it (www, public/oauth/cli.json), which auth reads. */
+export const CLIENT_ID = "https://rkito.com/oauth/cli.json";
 export const REDIRECT_PATH = "/callback";
 
 export interface ResourceMetadata {
@@ -20,7 +23,9 @@ export interface ServerMetadata {
   issuer: string;
   authorization_endpoint: string;
   token_endpoint: string;
-  registration_endpoint?: string;
+  client_id_metadata_document_supported?: boolean;
+  /** Where an agent sends its one-time code and public key. */
+  "x-rkito-agent-enrollment-endpoint"?: string;
   revocation_endpoint?: string;
   code_challenge_methods_supported?: string[];
   authorization_response_iss_parameter_supported?: boolean;
@@ -44,6 +49,8 @@ export interface StoredTokens {
   /** Epoch milliseconds. */
   expiresAt: number;
   scope?: string;
+  /** This machine is an enrolled agent: the key it signs in with. It has no refresh token; it asks for a new token. */
+  agent?: AgentKey;
 }
 
 const b64url = (b: Buffer) => b.toString("base64url");
@@ -67,19 +74,9 @@ export function wellKnown(base: string, name: "oauth-protected-resource" | "oaut
 /** Checks the server can do what this client needs; returns the reason when it can't. */
 export function serverProblem(m: ServerMetadata): string | undefined {
   if (!m.authorization_endpoint || !m.token_endpoint) return "the sign-in server publishes no authorization or token endpoint";
-  if (!m.registration_endpoint) return "the sign-in server does not let clients register";
+  if (!m.client_id_metadata_document_supported) return "the sign-in server does not take client documents";
   if (m.code_challenge_methods_supported && !m.code_challenge_methods_supported.includes("S256")) return "the sign-in server does not support PKCE S256";
   return undefined;
-}
-
-export function registrationBody(): Record<string, unknown> {
-  return {
-    client_name: CLIENT_NAME,
-    redirect_uris: [`http://127.0.0.1${REDIRECT_PATH}`],
-    grant_types: ["authorization_code", "refresh_token"],
-    response_types: ["code"],
-    token_endpoint_auth_method: "none",
-  };
 }
 
 export function authorizeUrl(

@@ -3,7 +3,7 @@
 import { Auth } from "./auth";
 import type { Fetch } from "./mcp";
 import type { Self } from "./hook";
-import { ConfigFile, TokenStore, rkitoHome } from "./store";
+import { TokenStore, rkitoHome } from "./store";
 
 export const DEFAULT_MCP_URL = "https://mcp-eng.rkito.com";
 
@@ -17,7 +17,6 @@ export interface Ctx {
   out(line: string): void;
   err(line: string): void;
   auth(): Auth;
-  config(): ConfigFile;
   tokens(): TokenStore;
   /** For tests: how MCP calls are sent. */
   mcpFetch?: Fetch;
@@ -40,9 +39,8 @@ export function makeCtx(o: CtxOptions): Ctx {
   const home = rkitoHome(env);
   const mcpUrl = (o.mcpUrl || env.RKITO_MCP_URL || DEFAULT_MCP_URL).replace(/\/+$/, "");
   const err = o.err ?? ((l: string) => process.stderr.write(l + "\n"));
-  const config = new ConfigFile(home);
   const tokens = new TokenStore(home, env);
-  const auth = new Auth({ mcpUrl, tokens, config, fetch: o.fetch, openBrowser: o.openBrowser, say: err });
+  const auth = new Auth({ mcpUrl, tokens, fetch: o.fetch, openBrowser: o.openBrowser, say: err });
   return {
     cwd: o.cwd ?? process.cwd(),
     env,
@@ -52,7 +50,6 @@ export function makeCtx(o: CtxOptions): Ctx {
     out: o.out ?? ((l: string) => process.stdout.write(l + "\n")),
     err,
     auth: () => auth,
-    config: () => config,
     tokens: () => tokens,
     ...(o.fetch ? { mcpFetch: (u, init) => o.fetch!(u, init) as any } : {}),
   };

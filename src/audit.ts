@@ -2,18 +2,18 @@
 // rkito/cda pull request check, plus scope. The CLI is a thin client of the MCP tool work_audit (the VS Code
 // extension calls the same tool, so the two always agree):
 //   1. the change: the staged diff (`git diff --cached`), else the working tree against HEAD;
-//   2. this repo's read-only rkito session (session.ts);
-//   3. work_audit with the diff, HEAD as the base, and the changed paths;
-//   4. the number of entities the change touches (the first line): the answer's `entities`, else counted with
+//   2. work_audit with the diff, HEAD as the base, the changed paths and where it runs (repo.ts);
+//   3. the number of entities the change touches (the first line): the answer's `entities`, else counted with
 //      ledger_locate on the changed paths;
-//   5. the answer as board V6 prints it (format.ts), or as JSON with --json.
+//   4. the answer as board V6 prints it (format.ts), or as JSON with --json.
 // Exit codes (board V9's guard table): 0 would pass, or would block in Advisory or Guarded mode (committing anyway;
 // in Guarded it is logged, as work_audit keeps every run); 1 would block in Strict mode; 2 could not audit.
+import { SignInError } from "./auth";
 import { ToolError } from "./mcp";
 import { Audit, formatAudit } from "./format";
 import { GitProblem, MAX_DIFF_BYTES, gitFacts, localChange, repoName } from "./git";
 import { guardMode } from "./guard";
-import { RepoSession } from "./session";
+import { RepoCalls } from "./repo";
 import type { Ctx } from "./ctx";
 
 export const EXIT = { pass: 0, block: 1, error: 2 } as const;
@@ -29,11 +29,11 @@ class CannotAudit extends Error {}
 const LOCATE_MAX = 200;
 
 /** How many constructs the changed paths belong to, or undefined when the Code Ledger couldn't say. */
-async function entities(session: RepoSession, paths: string[]): Promise<number | undefined> {
+async function entities(rkito: RepoCalls, paths: string[]): Promise<number | undefined> {
   try {
     const seen = new Set<string>();
     for (let i = 0; i < paths.length && i < LOCATE_MAX * 5; i += LOCATE_MAX) {
-      const env = await session.call("ledger_locate", { paths: paths.slice(i, i + LOCATE_MAX) });
+      const env = await rkito.call("ledger_locate", { paths: paths.slice(i, i + LOCATE_MAX) });
       for (const item of env?.data?.items ?? []) {
         const c = item?.construct ?? item?.owners?.[0]?.ref;
         if (typeof c === "string") seen.add(c);
@@ -43,6 +43,26 @@ async function entities(session: RepoSession, paths: string[]): Promise<number |
   } catch {
     return undefined;
   }
+}
+
+/** What to do about a sign-in rkito no longer takes. An agent asks for a new token, which works or says why not. */
+async function signedOut(ctx: Ctx): Promise<string> {
+  const agent = (await ctx.auth().current())?.tokens;
+  if (!agent?.agent) return "rkito asked to sign in again. Run: rkito login";
+  try {
+    await ctx.auth().agentToken(agent);
+    return "rkito ended this agent's token; it has a new one. Run the command again";
+  } catch (e) {
+    return whyAgentRefused(e);
+  }
+}
+
+/** Why an enrolled agent got no token, and what helps. */
+export function whyAgentRefused(e: unknown): string {
+  if (!(e instanceof SignInError)) return `rkito could not be reached (${(e as Error)?.message ?? e})`;
+  if (e.code === "authorization_pending") return "this agent is waiting for an approver in rkito. Try again once it is approved";
+  if (e.code === "invalid_client") return `rkito no longer takes this agent's key: ${e.message}. Get a new code on the agent's page in rkito, then run: rkito agent enroll <code>`;
+  return `rkito refused this agent: ${e.message}`;
 }
 
 export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
@@ -60,15 +80,15 @@ export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
     if (bytes > MAX_DIFF_BYTES) throw new CannotAudit(`the change is ${(bytes / 1048576).toFixed(1)} MB; rkito audits up to 2 MB at a time`);
 
     const token = await ctx.auth().accessToken();
-    if (!token) throw new CannotAudit("you're not signed in to rkito. Run: rkito login");
-    const session = new RepoSession({ mcpUrl: ctx.mcpUrl, token, config: ctx.config(), client: ctx.client, fetch: ctx.mcpFetch }, facts);
-    const env = await session.call("work_audit", { diff: change.diff, base: facts.commit, paths: change.paths });
+    if (!token) throw new CannotAudit("you're not signed in to rkito. Run: rkito login (an agent: rkito agent enroll <code>)");
+    const rkito = new RepoCalls({ mcpUrl: ctx.mcpUrl, token, client: ctx.client, fetch: ctx.mcpFetch }, facts);
+    const env = await rkito.call("work_audit", { diff: change.diff, base: facts.commit, paths: change.paths });
     const audit: Audit | undefined = env?.data?.audit;
     if (!audit || (audit.verdict !== "would_pass" && audit.verdict !== "would_block")) throw new CannotAudit("rkito's answer had no verdict");
 
     if (opts.json) ctx.out(JSON.stringify(env.data, null, 2));
     else {
-      const n = typeof audit.entities === "number" ? audit.entities : await entities(session, change.paths);
+      const n = typeof audit.entities === "number" ? audit.entities : await entities(rkito, change.paths);
       for (const line of formatAudit(audit, { repo: repoName(facts.repo), entities: n })) ctx.out(line);
     }
 
@@ -87,7 +107,7 @@ export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
     return EXIT.block;
   } catch (e) {
     const reason =
-      e instanceof ToolError ? (e.code === "signed_out" ? "rkito asked to sign in again. Run: rkito login" : `${e.code}: ${e.reason}`) : e instanceof CannotAudit || e instanceof GitProblem ? e.message : `rkito could not be reached (${(e as Error)?.message ?? e})`;
+      e instanceof ToolError ? (e.code === "signed_out" ? await signedOut(ctx) : `${e.code}: ${e.reason}`) : e instanceof SignInError ? whyAgentRefused(e) : e instanceof CannotAudit || e instanceof GitProblem ? e.message : `rkito could not be reached (${(e as Error)?.message ?? e})`;
     if (opts.json) ctx.out(JSON.stringify({ error: { reason } }, null, 2));
     ctx.err(`rkito: could not audit: ${reason}`);
     if (opts.hook && mode !== "strict") {

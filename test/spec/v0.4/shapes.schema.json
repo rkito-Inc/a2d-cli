@@ -1,0 +1,3372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json",
+  "title": "rkito MCP protocol shapes",
+  "description": "The shapes every MCP tool and every app-side endpoint exchanges. A session never changes a ledger: what it produces lands in a change intention (CHI), and only a person's approval in the app changes Steering or Architecture. The Code Ledger is read, never authored.",
+  "$defs": {
+    "Uid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "Time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "Text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "Ledger": {
+      "enum": [
+        "steering",
+        "architecture",
+        "code"
+      ]
+    },
+    "Ref": {
+      "description": "A ledger reference: steer:policy/idempotency, arch:service/refunds, code:payments-api/src/refunds.ts#issue.",
+      "type": "string",
+      "maxLength": 600,
+      "pattern": "^(steer|arch|code):\\S+$"
+    },
+    "Scope": {
+      "description": "The auth service's scope names (auth repo, spec/internal-token: the svc:mcp audience).",
+      "enum": [
+        "session",
+        "ledger.read",
+        "chi.read",
+        "lens.read",
+        "steering.read",
+        "skills.read",
+        "code.read",
+        "design.propose",
+        "work.report"
+      ]
+    },
+    "Mode": {
+      "description": "What a session may do. Derived from its CHI's status, never set by the client.",
+      "enum": [
+        "read",
+        "explore",
+        "code"
+      ]
+    },
+    "ChiStatus": {
+      "enum": [
+        "exploring",
+        "in_review",
+        "approved",
+        "in_build",
+        "needs_decision",
+        "realised",
+        "withdrawn"
+      ]
+    },
+    "Actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "uid",
+        "name"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "person",
+            "agent"
+          ]
+        },
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "trust": {
+          "description": "An agent's trust level. Absent for a person.",
+          "enum": [
+            0,
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    },
+    "ControlRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "kind",
+        "title"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "enum": [
+            "policy",
+            "adr",
+            "pattern",
+            "lens",
+            "manifesto_statement",
+            "best_practice"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        }
+      },
+      "description": "A control, by reference. A manifesto_statement is one ranked trade-off of a manifesto (\"we prefer X over Y unless Z\"): its title reads \"X over Y\"."
+    },
+    "ConstructRef": {
+      "description": "A construct in the Architecture ledger, named: enough to show it without fetching it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "kind",
+        "name"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "description": "system, component, interface or data.",
+          "type": "string",
+          "maxLength": 60
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "crp": {
+          "description": "The construct as a CRP object reference (CRP Working Draft 0.7 objectRef), under the organisation's architecture authority, to name it to context_lenses as a target. Given by ledger_locate.",
+          "$ref": "https://contextretrievalprotocol.io/schemas/context-object.schema.json#/$defs/objectRef"
+        }
+      }
+    },
+    "VisionRef": {
+      "description": "The vision a construct serves, from the org's steering: what it is for.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "title"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "code": {
+          "description": "As people quote it: VIS-01.",
+          "type": "string",
+          "maxLength": 20
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "PillarRef": {
+      "description": "The pillar (a theme of the org's steering, e.g. Data Stewardship) a control belongs to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "name"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "code": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "RecordedDeviation": {
+      "description": "A recorded deviation on a construct: an accepted exception to a control, or debt to pay back. (Deviation is a check result on a change.)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "kind",
+        "title",
+        "recordedAt"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "enum": [
+            "exception",
+            "debt"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "control": {
+          "description": "The control it deviates from, when there is one.",
+          "$ref": "#/$defs/Ref"
+        },
+        "controlCode": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Time"
+        },
+        "changeIntention": {
+          "description": "The change intention that accepted it.",
+          "$ref": "#/$defs/Uid"
+        }
+      }
+    },
+    "Finding": {
+      "description": "A lens's verdict on code, from the design audit of a pull request: where (file and lines), which lens, the verdict, why, the evidence, and the way out. Only failures and inconclusive answers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "path",
+        "lens",
+        "verdict",
+        "rule",
+        "recordedAt"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lens": {
+          "$ref": "#/$defs/Ref"
+        },
+        "lensCode": {
+          "description": "As people quote it: DS-004.",
+          "type": "string",
+          "maxLength": 20
+        },
+        "verdict": {
+          "enum": [
+            "fail",
+            "inconclusive"
+          ]
+        },
+        "rule": {
+          "description": "The lens as a yes/no question, asked of this code.",
+          "type": "string",
+          "maxLength": 500
+        },
+        "message": {
+          "description": "The answer: why.",
+          "type": "string",
+          "maxLength": 4000
+        },
+        "evidence": {
+          "description": "The code the verdict rests on.",
+          "type": "string",
+          "maxLength": 4000
+        },
+        "recommendation": {
+          "description": "The way out: what to change.",
+          "type": "string",
+          "maxLength": 4000
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "pullRequest": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/Time"
+        }
+      }
+    },
+    "Deviation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "target",
+        "text",
+        "todo"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "unplanned",
+            "against_control",
+            "beyond_design"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        },
+        "control": {
+          "$ref": "#/$defs/ControlRef"
+        },
+        "node": {
+          "description": "The action node it belongs to, when there is one.",
+          "$ref": "#/$defs/Uid"
+        },
+        "todo": {
+          "$ref": "#/$defs/Text"
+        }
+      }
+    },
+    "Control": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "kind",
+        "title",
+        "text",
+        "examples"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "enum": [
+            "policy",
+            "adr",
+            "pattern",
+            "lens",
+            "manifesto_statement",
+            "best_practice"
+          ]
+        },
+        "code": {
+          "description": "As people quote it: DS-004, SEC-A01.",
+          "type": "string",
+          "maxLength": 20
+        },
+        "pillar": {
+          "$ref": "#/$defs/PillarRef"
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "major",
+            "minor",
+            "info"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "summary": {
+          "description": "One or two sentences; text has the control in full.",
+          "type": "string",
+          "maxLength": 2000
+        },
+        "appliesTo": {
+          "description": "Which of the constructs asked about it applies to (by ledger_list_controls).",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "examples": {
+          "description": "For a pattern: code that follows it, taken from the Code Ledger.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ref",
+              "text"
+            ],
+            "properties": {
+              "ref": {
+                "$ref": "#/$defs/Ref"
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 20000
+              }
+            }
+          }
+        },
+        "manifesto": {
+          "description": "A manifesto_statement: the manifesto it belongs to.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ref",
+            "name"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "code": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        },
+        "rank": {
+          "description": "A manifesto_statement: 1 is the highest; when two statements of a manifesto conflict, the higher one wins.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "Construct": {
+      "description": "Something in the Architecture ledger: a system, service, interface or data item.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "kind",
+        "name",
+        "summary",
+        "interfaces",
+        "data",
+        "dependents",
+        "controls"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "owner": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "parent": {
+          "description": "The construct this one is part of: a component's system.",
+          "$ref": "#/$defs/Ref"
+        },
+        "vision": {
+          "description": "The vision it serves (a system's own, or its system's).",
+          "$ref": "#/$defs/VisionRef"
+        },
+        "changeIntentions": {
+          "description": "Open change intentions whose scope includes this construct (not realised or withdrawn).",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/ChiRef"
+          }
+        },
+        "deviations": {
+          "description": "Recorded deviations on this construct: exceptions and debt.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/RecordedDeviation"
+          }
+        },
+        "interfaces": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        },
+        "data": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        },
+        "dependents": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ControlRef"
+          }
+        }
+      }
+    },
+    "CodeItem": {
+      "description": "A file or symbol in the Code Ledger, the construct it implements when known, and the constructs that own its path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "repo",
+        "path"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "repo": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "symbol": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "construct": {
+          "description": "The construct this path implements: the most specific owner (owners[0].ref).",
+          "$ref": "#/$defs/Ref"
+        },
+        "owners": {
+          "description": "The constructs that own this path, most specific first (a component, then the system it belongs to). Absent or empty when none does.",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/ConstructRef"
+          }
+        }
+      }
+    },
+    "Impact": {
+      "description": "A synthetic change: what a planned change would reach, with nothing changed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "constructs",
+        "interfaces",
+        "code"
+      ],
+      "properties": {
+        "constructs": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        },
+        "interfaces": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        },
+        "code": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        }
+      }
+    },
+    "Question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "state",
+        "askedBy",
+        "at"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uid"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        },
+        "about": {
+          "description": "The ledger item or graph node the question is about.",
+          "type": "string",
+          "maxLength": 600
+        },
+        "state": {
+          "enum": [
+            "open",
+            "answered"
+          ]
+        },
+        "askedBy": {
+          "description": "rkito asks while shaping the intent; a session asks its reviewers.",
+          "enum": [
+            "rkito",
+            "session"
+          ]
+        },
+        "answer": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "at": {
+          "$ref": "#/$defs/Time"
+        }
+      }
+    },
+    "SessionRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "name",
+        "mode",
+        "state"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "paused",
+            "ended"
+          ]
+        }
+      }
+    },
+    "Session": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "name",
+        "actor",
+        "client",
+        "repo",
+        "onBranch",
+        "commit",
+        "mode",
+        "state",
+        "chi",
+        "startedAt",
+        "lastSeenAt"
+      ],
+      "properties": {
+        "uid": {
+          "description": "The session handle: created by the authority, passed back by the agent on every call. A name, not a credential.",
+          "$ref": "#/$defs/Uid"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "client": {
+          "description": "Reported by the client.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "repo": {
+          "description": "The repository the agent reported; null for a session that reads steering or architecture.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "onBranch": {
+          "description": "The branch the agent says it is on. A reported fact; the change intention decides the branch.",
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 255
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "commit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{7,64}$"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "paused",
+            "ended"
+          ]
+        },
+        "chi": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Uid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "$ref": "#/$defs/Time"
+        },
+        "lastSeenAt": {
+          "$ref": "#/$defs/Time"
+        }
+      }
+    },
+    "Checkpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "summary",
+        "commit",
+        "at"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "summary": {
+          "$ref": "#/$defs/Text"
+        },
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,64}$"
+        },
+        "at": {
+          "$ref": "#/$defs/Time"
+        }
+      }
+    },
+    "ChiRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "name",
+        "status",
+        "branch"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "code": {
+          "description": "As people quote it: CHI-0143.",
+          "type": "string",
+          "maxLength": 20
+        },
+        "title": {
+          "description": "A short human title: Partial refunds.",
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "$ref": "#/$defs/ChiStatus"
+        },
+        "branch": {
+          "description": "The git branch: exactly the change intention's name.",
+          "$ref": "#/$defs/Name"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 1000
+        }
+      }
+    },
+    "Chi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "name",
+        "status",
+        "branch",
+        "intentVersion",
+        "actionsVersion",
+        "questions",
+        "sessions",
+        "pullRequests"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "status": {
+          "$ref": "#/$defs/ChiStatus"
+        },
+        "branch": {
+          "description": "The git branch: exactly the change intention's name.",
+          "$ref": "#/$defs/Name"
+        },
+        "intentVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "actionsVersion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "questions": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/Question"
+          }
+        },
+        "sessions": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/Uid"
+          }
+        },
+        "pullRequests": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 1000
+          }
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 1000
+        }
+      }
+    },
+    "ChiEntity": {
+      "description": "One entry of the change intention's scope: a construct, what changes on it, and the paths the agent may write. The PR gate checks the same list.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "kind",
+        "paths"
+      ],
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/ConstructRef"
+        },
+        "change": {
+          "description": "What changes, in a line: refundLines(); emits refund.partial. Absent when it is read only.",
+          "type": "string",
+          "maxLength": 500
+        },
+        "kind": {
+          "description": "structural changes the design and needs design review; behavioural changes code inside the design; read_only may be read, not written.",
+          "enum": [
+            "structural",
+            "behavioural",
+            "read_only"
+          ]
+        },
+        "paths": {
+          "description": "Repository paths the agent may write, as globs. Empty when read only.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      }
+    },
+    "ChiRecord": {
+      "description": "A change intention as people review it: what it is for, what it may change and where, the lenses it must keep, what was ruled out, and where its review stands. Any change intention in the org, not only the session's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "name",
+        "status",
+        "branch",
+        "entities",
+        "lensesToKeep",
+        "alternatives",
+        "links",
+        "activity"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "code": {
+          "description": "As people quote it: CHI-0143.",
+          "type": "string",
+          "maxLength": 20
+        },
+        "title": {
+          "description": "Partial refunds.",
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "$ref": "#/$defs/ChiStatus"
+        },
+        "branch": {
+          "description": "The git branch: exactly the change intention's name.",
+          "$ref": "#/$defs/Name"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Time"
+        },
+        "approvedAt": {
+          "$ref": "#/$defs/Time"
+        },
+        "intent": {
+          "description": "The intent in plain words: what changes and why.",
+          "$ref": "#/$defs/Text"
+        },
+        "origin": {
+          "description": "The exploration and option it was drafted from.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "exploration",
+            "option"
+          ],
+          "properties": {
+            "exploration": {
+              "$ref": "#/$defs/Ref"
+            },
+            "explorationCode": {
+              "description": "EXP-031.",
+              "type": "string",
+              "maxLength": 20
+            },
+            "option": {
+              "description": "B.",
+              "type": "string",
+              "maxLength": 10
+            }
+          }
+        },
+        "entities": {
+          "description": "The scope by construct. Empty when the ledger holds only the scope's refs.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ChiEntity"
+          }
+        },
+        "lensesToKeep": {
+          "description": "The lenses the change must keep.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "ref",
+              "code",
+              "title"
+            ],
+            "properties": {
+              "ref": {
+                "$ref": "#/$defs/Ref"
+              },
+              "code": {
+                "type": "string",
+                "maxLength": 20
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        },
+        "alternatives": {
+          "description": "The options weighed, from its exploration: the one chosen and those ruled out, with the lenses each failed.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "option",
+              "title",
+              "chosen",
+              "fails"
+            ],
+            "properties": {
+              "option": {
+                "description": "B.",
+                "type": "string",
+                "maxLength": 10
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "chosen": {
+                "type": "boolean"
+              },
+              "fails": {
+                "description": "Codes of the lenses it failed.",
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "maxLength": 20
+                }
+              }
+            }
+          }
+        },
+        "review": {
+          "description": "The design review. Only people review, in rkito; the one who raised the change intention cannot approve it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "state",
+            "reviewers"
+          ],
+          "properties": {
+            "state": {
+              "enum": [
+                "not_requested",
+                "requested",
+                "approved",
+                "changes_requested",
+                "rejected"
+              ]
+            },
+            "requestedAt": {
+              "$ref": "#/$defs/Time"
+            },
+            "reviewers": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "description": "Display name.",
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "role": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "decision": {
+                    "enum": [
+                      "approved",
+                      "changes_requested",
+                      "rejected"
+                    ]
+                  },
+                  "decidedAt": {
+                    "$ref": "#/$defs/Time"
+                  },
+                  "rationale": {
+                    "type": "string",
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "label"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "issue",
+                  "exploration",
+                  "branch",
+                  "pull_request",
+                  "adr"
+                ]
+              },
+              "label": {
+                "description": "PAY-[n], EXP-031, feat/partial-refunds.",
+                "type": "string",
+                "maxLength": 200
+              },
+              "system": {
+                "description": "Where an issue lives: Jira, Linear, GitHub.",
+                "type": "string",
+                "maxLength": 50
+              },
+              "ref": {
+                "$ref": "#/$defs/Ref"
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 1000
+              }
+            }
+          }
+        },
+        "activity": {
+          "description": "What happened to it, oldest first.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "what"
+            ],
+            "properties": {
+              "at": {
+                "$ref": "#/$defs/Time"
+              },
+              "actor": {
+                "description": "A person's display name, or the agent: Claude Code.",
+                "type": "string",
+                "maxLength": 200
+              },
+              "what": {
+                "type": "string",
+                "maxLength": 500
+              }
+            }
+          }
+        },
+        "url": {
+          "description": "Where people open it in rkito.",
+          "type": "string",
+          "format": "uri",
+          "maxLength": 1000
+        },
+        "delta": {
+          "description": "Reviewers: the constructs before and after.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "before",
+            "after"
+          ],
+          "properties": {
+            "before": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/ConstructBox"
+              }
+            },
+            "after": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/ConstructBox"
+              }
+            }
+          }
+        },
+        "flags": {
+          "description": "Reviewers: rkito's flags, divergence from steering.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "text"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "match",
+                  "pass",
+                  "warn"
+                ]
+              },
+              "text": {
+                "$ref": "#/$defs/Text"
+              },
+              "ref": {
+                "$ref": "#/$defs/Ref"
+              }
+            }
+          }
+        },
+        "thread": {
+          "description": "Reviewers: the review conversation.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "who",
+              "at",
+              "text"
+            ],
+            "properties": {
+              "who": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "at": {
+                "$ref": "#/$defs/Time"
+              },
+              "text": {
+                "$ref": "#/$defs/Text"
+              },
+              "draft": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "steeringVersion": {
+          "description": "The steering version it was judged against: v15.",
+          "type": "string",
+          "maxLength": 40
+        }
+      }
+    },
+    "OptionTouchInput": {
+      "description": "A construct an option touches, as the agent sees it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "change"
+      ],
+      "properties": {
+        "ref": {
+          "description": "The construct; for a new one, the reference it will have.",
+          "$ref": "#/$defs/Ref"
+        },
+        "change": {
+          "enum": [
+            "modified",
+            "new",
+            "unchanged"
+          ]
+        },
+        "what": {
+          "description": "emits refund.partial; new table refund_lines.",
+          "type": "string",
+          "maxLength": 300
+        }
+      }
+    },
+    "LensAssessmentInput": {
+      "description": "The agent's own judgement of one lens on one option.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lens",
+        "result",
+        "why"
+      ],
+      "properties": {
+        "lens": {
+          "$ref": "#/$defs/Ref"
+        },
+        "result": {
+          "enum": [
+            "pass",
+            "fail",
+            "unsure"
+          ]
+        },
+        "why": {
+          "$ref": "#/$defs/Text"
+        }
+      }
+    },
+    "ExplorationOptionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "option",
+        "title",
+        "summary",
+        "touches",
+        "assessment"
+      ],
+      "properties": {
+        "option": {
+          "description": "The option's letter: A, B, C.",
+          "type": "string",
+          "pattern": "^[A-F]$"
+        },
+        "title": {
+          "description": "Refund lines in the ledger, event to notify.",
+          "type": "string",
+          "maxLength": 300
+        },
+        "summary": {
+          "$ref": "#/$defs/Text"
+        },
+        "why": {
+          "description": "The agent's own reason for this option, or against it: what it gains and what it costs. Shown as the agent's.",
+          "$ref": "#/$defs/Text"
+        },
+        "touches": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/OptionTouchInput"
+          }
+        },
+        "assessment": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/LensAssessmentInput"
+          }
+        }
+      }
+    },
+    "ExplorationOption": {
+      "description": "One option as recorded: the agent's view (touches, assessment) and what rkito checked itself (facts). Kept whether chosen or not.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "option",
+        "title",
+        "summary",
+        "touches",
+        "assessment",
+        "facts",
+        "agentPick",
+        "chosen"
+      ],
+      "properties": {
+        "option": {
+          "description": "The option's letter: A, B, C.",
+          "type": "string",
+          "pattern": "^[A-F]$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "summary": {
+          "$ref": "#/$defs/Text"
+        },
+        "why": {
+          "description": "The agent's own reason for this option, or against it: what it gains and what it costs. Shown as the agent's.",
+          "$ref": "#/$defs/Text"
+        },
+        "touches": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "target",
+              "change",
+              "known"
+            ],
+            "properties": {
+              "target": {
+                "$ref": "#/$defs/ConstructRef"
+              },
+              "change": {
+                "enum": [
+                  "modified",
+                  "new",
+                  "unchanged"
+                ]
+              },
+              "what": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "known": {
+                "description": "Whether the Architecture ledger has it. A modified or unchanged construct it doesn't know is flagged in facts.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "assessment": {
+          "description": "The agent's own judgement, per lens, as it sent it. rkito records it; it is not rkito's verdict.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lens",
+              "result",
+              "why",
+              "by",
+              "applies"
+            ],
+            "properties": {
+              "lens": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ref",
+                  "title"
+                ],
+                "properties": {
+                  "ref": {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  "code": {
+                    "description": "DS-004.",
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              },
+              "result": {
+                "enum": [
+                  "pass",
+                  "fail",
+                  "unsure"
+                ]
+              },
+              "why": {
+                "$ref": "#/$defs/Text"
+              },
+              "by": {
+                "const": "agent"
+              },
+              "applies": {
+                "description": "Whether the lens applies to a construct the option touches, by the Steering ledger.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "facts": {
+          "description": "What rkito checked itself, by rules: no judgement of lenses.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "entities",
+            "newEntities",
+            "structural",
+            "chiNeeded",
+            "overlapping",
+            "unknownRefs",
+            "lensesNotAssessed"
+          ],
+          "properties": {
+            "entities": {
+              "description": "Constructs it modifies or adds.",
+              "type": "integer",
+              "minimum": 0
+            },
+            "newEntities": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "structural": {
+              "description": "It adds a construct, or modifies more than one: the design changes.",
+              "type": "boolean"
+            },
+            "chiNeeded": {
+              "description": "Structural, so it needs a change intention and design review before code.",
+              "type": "boolean"
+            },
+            "overlapping": {
+              "description": "Open change intentions on the constructs it modifies.",
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/ChiRef"
+              }
+            },
+            "unknownRefs": {
+              "description": "Constructs it says it modifies that the Architecture ledger doesn't have.",
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "$ref": "#/$defs/Ref"
+              }
+            },
+            "lensesNotAssessed": {
+              "description": "Lenses that apply to what it touches but the agent didn't assess.",
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ref",
+                  "title"
+                ],
+                "properties": {
+                  "ref": {
+                    "$ref": "#/$defs/Ref"
+                  },
+                  "code": {
+                    "description": "DS-004.",
+                    "type": "string",
+                    "maxLength": 20
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "agentPick": {
+          "type": "boolean"
+        },
+        "chosen": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Exploration": {
+      "description": "A design exploration (EXP-n): the options weighed for a change. Every option is kept, chosen or not, so reviewers see what was ruled out and why.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "title",
+        "state",
+        "options",
+        "lensesInScope",
+        "createdAt"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "code": {
+          "description": "As people quote it: EXP-031. Given once rkito's app has it.",
+          "type": "string",
+          "maxLength": 20
+        },
+        "title": {
+          "description": "Partial refunds: three ways to build it.",
+          "type": "string",
+          "maxLength": 300
+        },
+        "question": {
+          "description": "What the agent was asked.",
+          "$ref": "#/$defs/Text"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "chosen"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/ExplorationOption"
+          }
+        },
+        "lensesInScope": {
+          "description": "How many lenses apply to the constructs the options touch: 'checked against 14 lenses'.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "chosen": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "option",
+            "why",
+            "adr"
+          ],
+          "properties": {
+            "option": {
+              "description": "The option's letter: A, B, C.",
+              "type": "string",
+              "pattern": "^[A-F]$"
+            },
+            "why": {
+              "$ref": "#/$defs/Text"
+            },
+            "adr": {
+              "description": "The decision record: the chosen option, its rationale and the options ruled out. A draft until the change intention is approved.",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "uid",
+                "title"
+              ],
+              "properties": {
+                "uid": {
+                  "$ref": "#/$defs/Uid"
+                },
+                "code": {
+                  "description": "ADR-0042.",
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              }
+            }
+          }
+        },
+        "chi": {
+          "description": "The change intention drafted from the chosen option.",
+          "$ref": "#/$defs/ChiRef"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/Time"
+        },
+        "url": {
+          "description": "Where people open it in rkito.",
+          "type": "string",
+          "format": "uri",
+          "maxLength": 1000
+        }
+      }
+    },
+    "IntentionNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "op",
+        "kind",
+        "name",
+        "summary",
+        "controls"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uid"
+        },
+        "op": {
+          "description": "change: it exists. introduce: it does not. retire: it goes.",
+          "enum": [
+            "change",
+            "introduce",
+            "retire"
+          ]
+        },
+        "ref": {
+          "description": "The existing construct. Required unless op is introduce.",
+          "$ref": "#/$defs/Ref"
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ControlRef"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "op": {
+            "enum": [
+              "change",
+              "retire"
+            ]
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ref"
+        ],
+        "properties": {
+          "ref": true
+        }
+      }
+    },
+    "IntentionGraph": {
+      "description": "What the user wants, in terms of constructs. Built by rkito from the conversation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "statement",
+        "nodes",
+        "edges",
+        "openQuestions"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "statement": {
+          "$ref": "#/$defs/Text"
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/IntentionNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from",
+              "to",
+              "rel"
+            ],
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/Uid"
+              },
+              "to": {
+                "$ref": "#/$defs/Uid"
+              },
+              "rel": {
+                "enum": [
+                  "needs",
+                  "affects",
+                  "replaces"
+                ]
+              }
+            }
+          }
+        },
+        "openQuestions": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Question"
+          }
+        }
+      }
+    },
+    "Verdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result",
+        "reasons"
+      ],
+      "properties": {
+        "result": {
+          "enum": [
+            "allowed",
+            "blocked",
+            "beyond_design",
+            "needs_decision"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "control": {
+                "$ref": "#/$defs/ControlRef"
+              },
+              "text": {
+                "$ref": "#/$defs/Text"
+              }
+            }
+          }
+        },
+        "alternative": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/Text"
+            },
+            "pattern": {
+              "$ref": "#/$defs/ControlRef"
+            }
+          }
+        },
+        "reach": {
+          "description": "What the synthetic change touches.",
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/Ref"
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "result": {
+            "const": "blocked"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "alternative"
+        ],
+        "properties": {
+          "alternative": true,
+          "reasons": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "ActionNodeInput": {
+      "description": "One planned change to one ledger, as the agent or assisted session states it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "ledger",
+        "op",
+        "target",
+        "what",
+        "carriesOut",
+        "dependsOn"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uid"
+        },
+        "ledger": {
+          "$ref": "#/$defs/Ledger"
+        },
+        "op": {
+          "enum": [
+            "add",
+            "change",
+            "remove"
+          ]
+        },
+        "target": {
+          "description": "A ledger reference, or for an addition the reference it will have.",
+          "$ref": "#/$defs/Ref"
+        },
+        "what": {
+          "$ref": "#/$defs/Text"
+        },
+        "carriesOut": {
+          "description": "The intention node this change carries out.",
+          "$ref": "#/$defs/Uid"
+        },
+        "dependsOn": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Uid"
+          }
+        }
+      }
+    },
+    "ActionNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "ledger",
+        "op",
+        "target",
+        "what",
+        "carriesOut",
+        "dependsOn",
+        "verdict",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Uid"
+        },
+        "ledger": {
+          "$ref": "#/$defs/Ledger"
+        },
+        "op": {
+          "enum": [
+            "add",
+            "change",
+            "remove"
+          ]
+        },
+        "target": {
+          "$ref": "#/$defs/Ref"
+        },
+        "what": {
+          "$ref": "#/$defs/Text"
+        },
+        "carriesOut": {
+          "$ref": "#/$defs/Uid"
+        },
+        "dependsOn": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Uid"
+          }
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "doing",
+            "done",
+            "dropped"
+          ]
+        }
+      }
+    },
+    "ActionGraph": {
+      "description": "What an agent or assisted session plans to do, change by change, on whichever ledger each change belongs to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "nodes"
+      ],
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "nodes": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/ActionNode"
+          }
+        }
+      }
+    },
+    "Check": {
+      "description": "Whether the design as a whole would pass, lens by lens.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "passes",
+        "lenses"
+      ],
+      "properties": {
+        "passes": {
+          "type": "boolean"
+        },
+        "lenses": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lens",
+              "result",
+              "reasons"
+            ],
+            "properties": {
+              "lens": {
+                "$ref": "#/$defs/ControlRef"
+              },
+              "result": {
+                "enum": [
+                  "pass",
+                  "warn",
+                  "fail"
+                ]
+              },
+              "reasons": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "$ref": "#/$defs/Text"
+                }
+              },
+              "change": {
+                "description": "What to change to pass.",
+                "$ref": "#/$defs/Text"
+              }
+            }
+          }
+        }
+      }
+    },
+    "WorkPacket": {
+      "description": "What a coding session is building: the approved design, the controls on it, and the code involved today.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "intent",
+        "design",
+        "controls",
+        "code"
+      ],
+      "properties": {
+        "intent": {
+          "$ref": "#/$defs/IntentionGraph"
+        },
+        "design": {
+          "description": "The approved Architecture and Steering changes.",
+          "$ref": "#/$defs/ActionGraph"
+        },
+        "controls": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/Control"
+          }
+        },
+        "code": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "$ref": "#/$defs/CodeItem"
+          }
+        }
+      }
+    },
+    "Notice": {
+      "description": "How anything from a person or from rkito reaches a running session: on its next call. steering_changed: `fromVersion` is the steering version the session loaded and `toVersion` the ledger's current one, with the lenses that changed (`from` is rkito, as on every notice); scope_overlap: `with` names the other open change intentions whose paths meet this one's.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "from",
+        "text",
+        "at"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "guidance",
+            "design_notice",
+            "chi_status",
+            "question_answered",
+            "checkpoint_request",
+            "pause",
+            "suggestion",
+            "branch_mismatch",
+            "steering_changed",
+            "scope_overlap",
+            "skill_unapproved",
+            "skill_requested"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        },
+        "at": {
+          "$ref": "#/$defs/Time"
+        },
+        "ref": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "lenses": {
+          "description": "steering_changed: the lenses that changed.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "change",
+              "text"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "maxLength": 20
+              },
+              "change": {
+                "description": "~ changed, + added, - removed.",
+                "enum": [
+                  "~",
+                  "+",
+                  "-"
+                ]
+              },
+              "text": {
+                "$ref": "#/$defs/Text"
+              }
+            }
+          }
+        },
+        "with": {
+          "description": "scope_overlap: the other change intentions and the paths both touch.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "chi",
+              "who",
+              "paths"
+            ],
+            "properties": {
+              "chi": {
+                "$ref": "#/$defs/ChiRef"
+              },
+              "who": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "paths": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              }
+            }
+          }
+        },
+        "fromVersion": {
+          "description": "steering_changed: the steering version the session loaded (v14).",
+          "type": "string",
+          "maxLength": 40
+        },
+        "toVersion": {
+          "description": "steering_changed: the steering ledger's current version (v15).",
+          "type": "string",
+          "maxLength": 40
+        },
+        "hash": {
+          "description": "skill_unapproved: the hash the client reported.",
+          "type": "string",
+          "maxLength": 80
+        },
+        "name": {
+          "description": "skill_unapproved: the name the client reported the skill under.",
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "Envelope": {
+      "description": "Every tool answers in this shape. `data` is the tool's own result.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "data",
+        "session",
+        "chi",
+        "notices"
+      ],
+      "properties": {
+        "data": {
+          "type": "object"
+        },
+        "session": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SessionRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chi": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ChiRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notices": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Notice"
+          }
+        }
+      }
+    },
+    "Name": {
+      "description": "A change intention's or session's name. Formed like a git branch name: a change intention's name IS its branch.",
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 100,
+      "pattern": "^[a-z0-9]+(?:[._/-][a-z0-9]+)*$"
+    },
+    "SessionSummary": {
+      "description": "One of the principal's own sessions, as offered for resuming.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "name",
+        "state",
+        "repo",
+        "chi",
+        "lastSeenAt"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "name": {
+          "$ref": "#/$defs/Name"
+        },
+        "client": {
+          "description": "The agent client, as it reported itself: claude-code, rkito-a2d-vscode 0.0.9.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "state": {
+          "enum": [
+            "active",
+            "paused"
+          ]
+        },
+        "repo": {
+          "description": "The repository the agent reported; null for a session that reads steering or architecture.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "chi": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Uid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastSeenAt": {
+          "$ref": "#/$defs/Time"
+        },
+        "lensesRead": {
+          "description": "How many lenses the session has read from the ledgers.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "latestExploration": {
+          "description": "The session's latest exploration, so an editor can show it (explore_get with its uid).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uid",
+            "title",
+            "state"
+          ],
+          "properties": {
+            "uid": {
+              "$ref": "#/$defs/Uid"
+            },
+            "code": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "state": {
+              "enum": [
+                "open",
+                "chosen"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "GuardMode": {
+      "description": "How a write check acts on what it finds, as the editor or the plugin sets it: advisory never stops a write; guarded and strict hold a write a lens fails and block one outside the change intention's scope.",
+      "enum": [
+        "advisory",
+        "guarded",
+        "strict"
+      ]
+    },
+    "LensResult": {
+      "description": "One lens's verdict on code, from rkito's lens evaluator (contexy evaluateLenses).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lens",
+        "result",
+        "judge"
+      ],
+      "properties": {
+        "lens": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ref",
+            "title"
+          ],
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/Ref"
+            },
+            "code": {
+              "description": "As people quote it: DS-004.",
+              "type": "string",
+              "maxLength": 20
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 300
+            }
+          }
+        },
+        "result": {
+          "enum": [
+            "pass",
+            "warn",
+            "fail",
+            "inconclusive"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "blocker",
+            "major",
+            "minor",
+            "info"
+          ]
+        },
+        "judge": {
+          "description": "Who judged it: always rkito's evaluator (mocked by deterministic rules today), never the agent's own assessment.",
+          "enum": [
+            "rkito"
+          ]
+        },
+        "path": {
+          "description": "The repo path it is about.",
+          "type": "string",
+          "maxLength": 1000
+        },
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "question": {
+          "$ref": "#/$defs/Text"
+        },
+        "answer": {
+          "$ref": "#/$defs/Text"
+        },
+        "reasoning": {
+          "$ref": "#/$defs/Text"
+        },
+        "evidence": {
+          "$ref": "#/$defs/Text"
+        },
+        "change": {
+          "description": "What to change to pass.",
+          "$ref": "#/$defs/Text"
+        },
+        "selectedBy": {
+          "description": "Pull request findings only: why the lens was selected for this pull request.",
+          "$ref": "#/$defs/Text"
+        },
+        "mock": {
+          "description": "True when the evaluator that judged it is a mock (deterministic rules on eng, meta.mock), not rkito's model yet. Shown beside the verdict.",
+          "type": "boolean"
+        }
+      }
+    },
+    "WriteCheck": {
+      "description": "One check of a proposed write, before it lands (work_check): scope and lenses, and the guard's verdict.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "at",
+        "paths",
+        "scope",
+        "outOfScope",
+        "lenses",
+        "verdict",
+        "reasons",
+        "guardMode"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "at": {
+          "$ref": "#/$defs/Time"
+        },
+        "paths": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "scope": {
+          "description": "in: every path is inside the session's change intention; out: a path is outside it; no_chi: a learning session, nothing to be inside.",
+          "enum": [
+            "in",
+            "out",
+            "no_chi"
+          ]
+        },
+        "outOfScope": {
+          "description": "The paths outside the change intention's scope.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "lenses": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/LensResult"
+          }
+        },
+        "verdict": {
+          "description": "pass: let the write land; held: a lens fails, change it first; blocked: outside the change intention's scope.",
+          "enum": [
+            "pass",
+            "held",
+            "blocked"
+          ]
+        },
+        "reasons": {
+          "description": "Plain words for the agent: what to change.",
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "guardMode": {
+          "$ref": "#/$defs/GuardMode"
+        }
+      }
+    },
+    "WriteRecord": {
+      "description": "A stored write check, as work_writes lists it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "at",
+        "paths",
+        "scope",
+        "outOfScope",
+        "verdict",
+        "lenses",
+        "reasons"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "at": {
+          "$ref": "#/$defs/Time"
+        },
+        "paths": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "scope": {
+          "description": "in: every path is inside the session's change intention; out: a path is outside it; no_chi: a learning session, nothing to be inside.",
+          "enum": [
+            "in",
+            "out",
+            "no_chi"
+          ]
+        },
+        "outOfScope": {
+          "description": "The paths outside the change intention's scope.",
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "verdict": {
+          "description": "pass: let the write land; held: a lens fails, change it first; blocked: outside the change intention's scope.",
+          "enum": [
+            "pass",
+            "held",
+            "blocked"
+          ]
+        },
+        "lenses": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/LensResult"
+          }
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Text"
+          }
+        },
+        "outcome": {
+          "description": "What became of the write, once known: fixed (a later check on its paths passed), reverted, landed.",
+          "enum": [
+            "fixed",
+            "reverted",
+            "landed"
+          ]
+        }
+      }
+    },
+    "AuditRun": {
+      "description": "A local audit (work_audit): the same lenses and ledger as the pull request check, over a diff, plus scope.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "at",
+        "verdict",
+        "lensesInScope",
+        "passed",
+        "entities",
+        "scope",
+        "lenses",
+        "findings",
+        "heldWrites",
+        "fixedHeldWrites",
+        "earlierRuns",
+        "mock"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "at": {
+          "$ref": "#/$defs/Time"
+        },
+        "verdict": {
+          "description": "would_block when a lens fails or any path is outside the change intention's scope.",
+          "enum": [
+            "would_pass",
+            "would_block"
+          ]
+        },
+        "lensesInScope": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "entities": {
+          "description": "How many constructs the changed paths belong to.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inside",
+            "total",
+            "outside",
+            "chi"
+          ],
+          "properties": {
+            "inside": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "total": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "outside": {
+              "type": "array",
+              "maxItems": 2000,
+              "items": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            },
+            "chi": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/ChiRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        "lenses": {
+          "description": "Every lens result, passes included.",
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/LensResult"
+          }
+        },
+        "findings": {
+          "description": "The lenses that failed, warned or could not decide, with path, lines and what to change.",
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/LensResult"
+          }
+        },
+        "heldWrites": {
+          "description": "This change intention's held or blocked write checks in my sessions.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "fixedHeldWrites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "earlierRuns": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "uid",
+              "at",
+              "verdict",
+              "findings"
+            ],
+            "properties": {
+              "uid": {
+                "$ref": "#/$defs/Uid"
+              },
+              "at": {
+                "$ref": "#/$defs/Time"
+              },
+              "verdict": {
+                "enum": [
+                  "would_pass",
+                  "would_block"
+                ]
+              },
+              "findings": {
+                "type": "array",
+                "maxItems": 500,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "result",
+                    "fixed"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "result": {
+                      "enum": [
+                        "fail",
+                        "warn",
+                        "inconclusive"
+                      ]
+                    },
+                    "path": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "startLine": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 300
+                    },
+                    "lens": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "title"
+                      ],
+                      "properties": {
+                        "ref": {
+                          "$ref": "#/$defs/Ref"
+                        },
+                        "code": {
+                          "type": "string",
+                          "maxLength": 20
+                        },
+                        "title": {
+                          "type": "string",
+                          "maxLength": 300
+                        }
+                      }
+                    },
+                    "evidence": {
+                      "$ref": "#/$defs/Text"
+                    },
+                    "change": {
+                      "description": "What to change.",
+                      "$ref": "#/$defs/Text"
+                    },
+                    "mock": {
+                      "description": "That run's verdicts came from a mocked evaluator.",
+                      "type": "boolean"
+                    },
+                    "fixed": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "mock": {
+          "description": "True when the lens results came from a mocked evaluator or ledger (meta.mock).",
+          "type": "boolean"
+        }
+      }
+    },
+    "PullRequestAudit": {
+      "description": "A pull request's design gate (rkito/cda), from the architecture ledger: the verdict, its findings, how it was reached, and what it is linked to.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repo",
+        "number",
+        "title",
+        "branch",
+        "base",
+        "author",
+        "files",
+        "lensesMatched",
+        "gate",
+        "findings",
+        "checks",
+        "trace",
+        "paths",
+        "linked",
+        "mock"
+      ],
+      "properties": {
+        "repo": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "base": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "author": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 1000
+        },
+        "files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lensesMatched": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "gate": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "verdict",
+            "summary",
+            "run",
+            "check"
+          ],
+          "properties": {
+            "verdict": {
+              "enum": [
+                "pass",
+                "warn",
+                "block",
+                "running",
+                "none"
+              ]
+            },
+            "summary": {
+              "$ref": "#/$defs/Text"
+            },
+            "run": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "check": {
+              "enum": [
+                "rkito/cda"
+              ]
+            }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "$ref": "#/$defs/LensResult"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "status"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "status": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "running"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            }
+          }
+        },
+        "trace": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stage",
+              "label",
+              "detail"
+            ],
+            "properties": {
+              "stage": {
+                "enum": [
+                  "ingestion",
+                  "classification",
+                  "matching",
+                  "evaluation",
+                  "finalize"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            }
+          }
+        },
+        "whyLocalPassed": {
+          "$ref": "#/$defs/Text"
+        },
+        "paths": {
+          "description": "The ways out: fix the code, or approve the deviation in rkito.",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "text"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "fix",
+                  "approve_deviation"
+                ]
+              },
+              "text": {
+                "$ref": "#/$defs/Text"
+              },
+              "chi": {
+                "$ref": "#/$defs/ChiMention"
+              }
+            }
+          }
+        },
+        "linked": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "chi": {
+              "$ref": "#/$defs/ChiMention"
+            },
+            "autoDrafted": {
+              "$ref": "#/$defs/ChiMention"
+            },
+            "exploration": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "uid": {
+                  "$ref": "#/$defs/Uid"
+                }
+              }
+            },
+            "agentSession": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "client",
+                "from",
+                "to"
+              ],
+              "properties": {
+                "client": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "from": {
+                  "$ref": "#/$defs/Time"
+                },
+                "to": {
+                  "$ref": "#/$defs/Time"
+                }
+              }
+            }
+          }
+        },
+        "mock": {
+          "description": "True when the lens results came from a mocked evaluator or ledger (meta.mock).",
+          "type": "boolean"
+        }
+      }
+    },
+    "PullRequestItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "number",
+        "title",
+        "branch",
+        "verdict"
+      ],
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "branch": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "verdict": {
+          "enum": [
+            "pass",
+            "warn",
+            "block",
+            "running",
+            "none"
+          ]
+        }
+      }
+    },
+    "ConstructBox": {
+      "description": "A construct in a before/after picture of a change intention.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "name",
+        "change"
+      ],
+      "properties": {
+        "ref": {
+          "$ref": "#/$defs/Ref"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "change": {
+          "enum": [
+            "unchanged",
+            "modified",
+            "new"
+          ]
+        },
+        "what": {
+          "type": "string",
+          "maxLength": 500
+        }
+      }
+    },
+    "ReviewQueueItem": {
+      "description": "A change intention waiting for review, as the review queue lists it. Read only: approval happens in rkito.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "chi",
+        "entities",
+        "autoDrafted",
+        "reviewState"
+      ],
+      "properties": {
+        "chi": {
+          "$ref": "#/$defs/ChiRef"
+        },
+        "from": {
+          "description": "Where it came from: from EXP-031 · Claude Code for X.",
+          "$ref": "#/$defs/Text"
+        },
+        "entities": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "waitingDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "autoDrafted": {
+          "type": "boolean"
+        },
+        "reviewState": {
+          "enum": [
+            "not_requested",
+            "requested",
+            "approved",
+            "changes_requested",
+            "rejected"
+          ]
+        }
+      }
+    },
+    "ChiMention": {
+      "description": "A change intention named in passing, as the architecture ledger names one in a pull request's audit: no name or branch.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uid",
+        "status"
+      ],
+      "properties": {
+        "uid": {
+          "$ref": "#/$defs/Uid"
+        },
+        "code": {
+          "description": "CHI-0143.",
+          "type": "string",
+          "maxLength": 20
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "status": {
+          "$ref": "#/$defs/ChiStatus"
+        }
+      }
+    },
+    "SkillManifestEntry": {
+      "description": "A skill installed on the client, as the client reports it in workspace.skill_manifest: its name, its version when it has one, and the sha256 of its files. rkito matches the hash to the skills approved here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "hash"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{8,64}$"
+        }
+      }
+    },
+    "SkillOffer": {
+      "description": "An approved skill this session may use, pinned to the approved version: its hash, the conditions it was approved with, the steering that covers what it does, and where to get it (skill_get). `from` names the guide an internal skill is rendered from.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "name",
+        "version",
+        "hash",
+        "conditions",
+        "steered_by",
+        "get"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^SKL-\\d+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{8,64}$"
+        },
+        "conditions": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "steered_by": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 31
+        },
+        "get": {
+          "const": "skill_get"
+        }
+      }
+    },
+    "Workspace": {
+      "description": "Where the agent works, as its client knows it from git and the working folder. Sent on any call; the session keeps the latest. The first answer after a session opens or learns a new repository carries what applies there: the headline steering, the skills it may use, and a branch that does not match its change intention's.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repo": {
+          "description": "The repository the agent works in (owner/name).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "commit": {
+          "description": "The commit the agent is at.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,64}$"
+        },
+        "branch": {
+          "description": "The branch the agent is on now. A fact for the record; the change intention decides the branch.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "skill_manifest": {
+          "description": "The skills installed on this client, by name, version and the sha256 of their files. Each one that is not approved here (never imported, rejected, revoked, still in review, or not the approved version) gets a skill_unapproved notice. rkito cannot see what a client loads from disk; it asks the client to say.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/SkillManifestEntry"
+          }
+        }
+      }
+    }
+  }
+}

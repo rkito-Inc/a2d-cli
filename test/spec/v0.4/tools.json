@@ -1,0 +1,4477 @@
+{
+  "specVersion": "0.4.0",
+  "description": "The MCP tools, by scenario: hold a session (session_*), look at the ledgers (ledger_*), explore a design (intent_*, actions_*, chi_*), code against an approved design (work_*). `scopes` lists the scopes that allow the call (any one), in the auth service's names. `writes` is false for a call that changes nothing: a paused session may still make it. `modes` lists the session modes it is allowed in. `access` says what the tool reads and writes in the organisation's Context Authorities: the ledger and the operation each needs, every one of them, or any one when `any` is true; both lists empty: nothing beyond the caller's own session or an authority's description. An agent governed by grants may call the tool only when its grants cover it. `emits` lists the events the app receives when it succeeds. `input` and `data` are JSON Schemas; `data` is what the envelope's `data` holds. Every operation takes an optional `session`, the handle of one of the caller's own sessions; left out, the call works in the caller's open session from this client, or in one opened for it (protocol v0.4 removed session_start). The authority checks on every call that the session belongs to the token's organisation and principal.",
+  "groups": [
+    "session",
+    "ledger",
+    "context",
+    "explore",
+    "intent",
+    "actions",
+    "chi",
+    "work",
+    "concepts",
+    "skill"
+  ],
+  "events": [
+    "session.started",
+    "session.resumed",
+    "session.checkpoint",
+    "session.ended",
+    "session.guidance",
+    "session.paused",
+    "session.unpaused",
+    "session.steering_reloaded",
+    "exploration.recorded",
+    "exploration.chosen",
+    "chi.created",
+    "chi.status",
+    "chi.discarded",
+    "intent.updated",
+    "actions.updated",
+    "check.completed",
+    "question.raised",
+    "question.answered",
+    "work.progress",
+    "work.deviation",
+    "work.write_outcome",
+    "work.pull_request_linked",
+    "concepts.anchors_reported",
+    "concepts.copies_reported",
+    "concepts.dismissed",
+    "skill.loaded",
+    "skill.requested"
+  ],
+  "tools": [
+    {
+      "name": "session_get",
+      "group": "session",
+      "summary": "Where am I: the session, its CHI, and what is waiting from people.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "chi",
+          "openQuestions"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Session"
+          },
+          "chi": {
+            "oneOf": [
+              {
+                "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "openQuestions": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Question"
+            }
+          },
+          "steeringVersion": {
+            "description": "The steering version this session loaded (v15); null until known.",
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "session_checkpoint",
+      "group": "session",
+      "summary": "Save a point people can see and return to.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "session.checkpoint"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "commit"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "summary": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "commit": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,64}$"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "checkpoint"
+        ],
+        "properties": {
+          "checkpoint": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Checkpoint"
+          }
+        }
+      }
+    },
+    {
+      "name": "session_end",
+      "group": "session",
+      "summary": "Close the session. Its CHI stays.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "session.ended"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "outcome"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "summary": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "outcome": {
+            "enum": [
+              "done",
+              "handed_over",
+              "abandoned"
+            ]
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Session"
+          }
+        }
+      }
+    },
+    {
+      "name": "session_list",
+      "group": "session",
+      "summary": "Your own sessions on a repo, across agent clients: which client, their state, when last seen, their change intention, and how many lenses each has read.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "repo": {
+            "description": "Defaults to the session's repo.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessions"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/SessionSummary"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "session_resume",
+      "group": "session",
+      "summary": "Resume one of your own sessions that has not ended, from this client: later calls without a handle work in it. Never another person's session or another organisation's.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "session.resumed"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resume"
+        ],
+        "properties": {
+          "resume": {
+            "description": "The handle of one of your own sessions to resume.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "repo": {
+            "description": "The repository the agent works in (owner/name), when it works on code. Kept on the session it moves to; a new change intention needs one, here or on the session.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "commit": {
+            "description": "The commit the agent is at, when it works on code.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,64}$"
+          },
+          "onBranch": {
+            "description": "The branch the agent is on now. A fact for the record; the change intention decides the branch.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "chi"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Session"
+          },
+          "chi": {
+            "oneOf": [
+              {
+                "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "session_reload_steering",
+      "group": "session",
+      "summary": "Take the steering ledger's current version for this session, after a steering_changed notice: the notice stops, and the session's answers are judged against the new lenses.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "session.steering_reloaded"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "of": {
+            "description": "One of the caller's own sessions to read (or, for session_reload_steering, act on) instead of this one: an editor reading its agent's session through its own. The call is the calling session's (its notices, its audit); the other session's messages stay unshown and its conversation untouched. Anyone else's session is not_found.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "steeringVersion",
+          "previous"
+        ],
+        "properties": {
+          "steeringVersion": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_search",
+      "group": "ledger",
+      "summary": "Find constructs, controls or code by words.",
+      "scopes": [
+        "ledger.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "ledger": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Ledger"
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ref",
+                "ledger",
+                "kind",
+                "name",
+                "summary"
+              ],
+              "properties": {
+                "ref": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Ref"
+                },
+                "ledger": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Ledger"
+                },
+                "kind": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "summary": {
+                  "type": "string",
+                  "maxLength": 4000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_describe",
+      "group": "ledger",
+      "summary": "One record described: a construct from Architecture (its interfaces, data, dependents and controls), a change intention (arch:change-intention/<uid>: intent, scope by construct, lenses to keep, alternatives, review, links and activity), or a concept (rkito:CON-12, or one rule, rkito:CON-12#rule1) rendered as a file in the format asked (as), cut to a scope and to a token budget. A concept is served from the concept pack this service keeps (asOf is its time), never from rkito at the time of asking.",
+      "scopes": [
+        "ledger.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "ref": {
+            "description": "A ledger reference, or a concept: rkito:CON-12, rkito:CON-12#rule1.",
+            "type": "string",
+            "maxLength": 600,
+            "pattern": "^(steer|arch|code|rkito):\\S+$"
+          },
+          "as": {
+            "description": "For a concept: the format of the rendering (rkito-md, speckit, agents-md, skill, kiro, openspec, cursor, markdown). An unknown key answers in rkito-md with a notice. Default rkito-md.",
+            "type": "string",
+            "maxLength": 40
+          },
+          "scope": {
+            "description": "For a concept: whole (the record), rules (the rules and their gates), change (what applies to a change) or file (the rules tied to the path, which needs path). Default whole.",
+            "enum": [
+              "whole",
+              "rules",
+              "change",
+              "file"
+            ]
+          },
+          "path": {
+            "description": "For a concept with scope file (or change, to find its systems): the repository path.",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "budget_tokens": {
+            "description": "For a concept: the most tokens the rendering may take. Over it, the lowest-priority parts are left out whole (the sections, then MAY and SHOULD rules, last first) and listed in left_out; a rule is never cut through and MUST rules are never left out.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000
+          },
+          "tokenizer": {
+            "description": "For a concept: the tokenizer the tokens are counted with, cl100k (default) or o200k.",
+            "type": "string",
+            "maxLength": 40
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "description": "One of the records the ref names (construct, changeIntention, rendering). A concept answers rendering, or rendering null with pending true while the pack holds no rendering of it yet.",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "construct": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Construct"
+          },
+          "changeIntention": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ChiRecord"
+          },
+          "rendering": {
+            "description": "A concept rendered: the text to write where the format belongs, its token count, the clause addresses sent, the gates and what was left out.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "required": [
+              "format",
+              "scope",
+              "text",
+              "tokens",
+              "tokenizer",
+              "lines",
+              "included",
+              "gates",
+              "left_out",
+              "stamp",
+              "notices"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "format": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                }
+              },
+              "scope": {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "whole",
+                      "rules",
+                      "change",
+                      "file"
+                    ]
+                  },
+                  "file": {
+                    "type": "string"
+                  }
+                }
+              },
+              "text": {
+                "type": "string"
+              },
+              "tokens": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "tokenizer": {
+                "type": "string"
+              },
+              "lines": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "included": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "gates": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "left_out": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "ref",
+                    "why",
+                    "ask"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "type": "string"
+                    },
+                    "why": {
+                      "type": "string"
+                    },
+                    "ask": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "stamp": {
+                "type": "object",
+                "required": [
+                  "sources",
+                  "renderedAt",
+                  "text"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "code",
+                        "version"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  },
+                  "renderedAt": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              },
+              "notices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "asOf": {
+            "description": "For a concept: when the pack was worked out by rkito; null while none was pulled.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending": {
+            "description": "For a concept: true while the pack, or its rendering, has not arrived yet; the pull is queued.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_list_controls",
+      "group": "ledger",
+      "summary": "The policies, ADRs, patterns and lenses from Steering that apply to a construct or to paths. Manifesto statements that apply come with them (kind manifesto_statement, with their manifesto and rank).",
+      "scopes": [
+        "steering.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-lenses"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "ref": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Ref"
+          },
+          "paths": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Control"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_locate",
+      "group": "ledger",
+      "summary": "From the Code Ledger: the files and symbols that implement a construct, or the construct a path belongs to.",
+      "scopes": [
+        "code.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "ref": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Ref"
+          },
+          "paths": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/CodeItem"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_list_findings",
+      "group": "ledger",
+      "summary": "The design audit's findings on files in the session's repo: which lens failed or could not be answered, on which lines, why, the evidence and the way out. From the session's branch's pull request, or the latest per file.",
+      "scopes": [
+        "code.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "paths": {
+            "description": "Only these files, repo-relative.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "branch": {
+            "description": "Only findings from this branch's pull request.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "findings": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Finding"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_pull_request",
+      "group": "ledger",
+      "summary": "One pull request's design gate (rkito/cda) from Architecture: verdict, findings with the lens and what to change, the checks, how the verdict was reached, why a local audit passed, the ways out, and what it is linked to. By number or branch; the session's branch when neither is given.",
+      "scopes": [
+        "ledger.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "repo": {
+            "description": "owner/name; the session's repo when absent.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "branch": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pullRequest"
+        ],
+        "properties": {
+          "pullRequest": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/PullRequestAudit"
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_pull_requests",
+      "group": "ledger",
+      "summary": "The pull requests Architecture knows on a repo, with their design gate's verdict.",
+      "scopes": [
+        "ledger.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "repo": {
+            "description": "owner/name; the session's repo when absent.",
+            "type": "string",
+            "maxLength": 300
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/PullRequestItem"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_review_queue",
+      "group": "ledger",
+      "summary": "The change intentions waiting for review: mine to review, my team's, or auto-drafted from pull requests. Read only: approval happens in rkito.",
+      "scopes": [
+        "ledger.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "filter": {
+            "enum": [
+              "mine",
+              "team",
+              "auto_drafted"
+            ]
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "counts",
+          "items"
+        ],
+        "properties": {
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "mine",
+              "team",
+              "autoDrafted"
+            ],
+            "properties": {
+              "mine": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "team": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "autoDrafted": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ReviewQueueItem"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "ledger_simulate",
+      "group": "ledger",
+      "summary": "A synthetic change: lay planned changes over the ledgers and say what they would reach. Nothing is changed.",
+      "scopes": [
+        "ledger.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "architecture",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actions"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ActionNodeInput"
+            }
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "impact"
+        ],
+        "properties": {
+          "impact": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Impact"
+          }
+        }
+      }
+    },
+    {
+      "name": "context_catalogue",
+      "group": "context",
+      "scopes": [
+        "steering.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "summary": "What steering the organisation's Context Authority holds, counted: each resource type (by its CRP type id) with how many records and drafts and what their parts are called, and each relationship type with the types it joins. context_types says what each type means.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "authorityId": {
+            "description": "The Context Authority to ask (CAR 12.3: this endpoint is shared, and this argument picks the authority). Left out: the organisation's steering authority, urn:rkito:ca:<org>:steering. Another org's, or another ledger's, is not found here.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$"
+          },
+          "changeIntentionId": {
+            "description": "Within this change intention (urn:rkito:<org>:chi:<uid>, or its uid): its drafts take the place of the approved versions, and the answer says so (state proposed). Left out: the approved steering.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "authorityId",
+          "resourceTypes",
+          "relationshipTypes",
+          "asOf"
+        ],
+        "properties": {
+          "authorityId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^urn:rkito:ca:[A-Za-z0-9_-]+:(steering|architecture)$"
+          },
+          "resourceTypes": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "count",
+                "drafts",
+                "parts"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^urn:rkito:crp:(resource-type|relationship-type):[a-z0-9_.]+$"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "drafts": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "parts": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            }
+          },
+          "relationshipTypes": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "type",
+                "from",
+                "to",
+                "count"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^urn:rkito:crp:(resource-type|relationship-type):[a-z0-9_.]+$"
+                },
+                "from": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^urn:rkito:crp:(resource-type|relationship-type):[a-z0-9_.]+$"
+                },
+                "to": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "pattern": "^urn:rkito:crp:(resource-type|relationship-type):[a-z0-9_.]+$"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "state": {
+            "description": "Within a change intention: proposed, naming it.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "authoritative",
+                  "proposed"
+                ]
+              },
+              "changeIntentionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 600
+              }
+            }
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "name": "context_retrieve",
+      "group": "context",
+      "scopes": [
+        "steering.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "summary": "context.resolution (CRP 0.7, a query interaction): say what you want to know (query), and where to start if you know (scope, contextRefs, or an earlier resolution's contextId); get back the steering that bears on it as Context Resources and Context Relationships, each with its type, authority, provenance, status and weight, plus gaps, limitations and whether the answer is partial. relationshipTraversal.maxDepth (0 to 3) says how far links are walked. Pass continuationToken back for more. Then give the resources to context_lenses as targets for the lenses, checklists and controls that apply.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "authorityId": {
+            "description": "The Context Authority to ask (CAR 12.3: this endpoint is shared, and this argument picks the authority). Left out: the organisation's steering authority, urn:rkito:ca:<org>:steering. Another org's, or another ledger's, is not found here.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$"
+          },
+          "query": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-request.schema.json#/properties/query"
+          },
+          "scope": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-request.schema.json#/properties/scope"
+          },
+          "contextRefs": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-request.schema.json#/properties/contextRefs"
+          },
+          "relationshipTraversal": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-request.schema.json#/properties/relationshipTraversal"
+          },
+          "limit": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-request.schema.json#/properties/limit"
+          },
+          "continuationToken": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-request.schema.json#/properties/continuationToken"
+          },
+          "include": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-request.schema.json#/properties/include"
+          },
+          "contextId": {
+            "description": "rkito's: an earlier resolution's contextId. A resolution goes on from the resources it resolved; a lens request adds them to its targets.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "changeIntentionId": {
+            "description": "Within this change intention (urn:rkito:<org>:chi:<uid>, or its uid): its drafts take the place of the approved versions, and the answer says so (state proposed). Left out: the approved steering.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "resourceTypes": {
+            "description": "rkito's: only these resource types (their typeId or uri, from context_types). Another authority's types only: out of scope.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 600
+            }
+          },
+          "relatedLimit": {
+            "description": "rkito's: how many records reached by links a page holds (default 25).",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-result.schema.json"
+      }
+    },
+    {
+      "name": "context_get",
+      "group": "context",
+      "scopes": [
+        "steering.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "summary": "context.resolution (CRP 0.7) for named resources: the Context Resources given by reference (as a result gave them), in full (every part), and the relationships among them. Another authority's resource is an unresolved reference.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "resources"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "authorityId": {
+            "description": "The Context Authority to ask (CAR 12.3: this endpoint is shared, and this argument picks the authority). Left out: the organisation's steering authority, urn:rkito:ca:<org>:steering. Another org's, or another ledger's, is not found here.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$"
+          },
+          "resources": {
+            "description": "Resources by reference, as a result gave them: id, uri, kind resource, authority.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "$ref": "https://contextretrievalprotocol.io/schemas/context-object.schema.json#/$defs/objectRef"
+            }
+          },
+          "changeIntentionId": {
+            "description": "Within this change intention (urn:rkito:<org>:chi:<uid>, or its uid): its drafts take the place of the approved versions, and the answer says so (state proposed). Left out: the approved steering.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "$ref": "https://contextretrievalprotocol.io/schemas/context-resolution-result.schema.json"
+      }
+    },
+    {
+      "name": "context_types",
+      "group": "context",
+      "scopes": [
+        "steering.read"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "summary": "The authority's semantic model (CRP 0.7 definitions): what each resource type and relationship type means and the capabilities offered, one category a page. Without a category: the categories there are. Pass continuationToken back as cursor for more.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "authorityId": {
+            "description": "The Context Authority to ask (CAR 12.3: this endpoint is shared, and this argument picks the authority). Left out: the organisation's steering authority, urn:rkito:ca:<org>:steering. Another org's, or another ledger's, is not found here.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$"
+          },
+          "category": {
+            "enum": [
+              "resource-type",
+              "relationship-type",
+              "capability"
+            ]
+          },
+          "cursor": {
+            "description": "A page's continuationToken.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "$ref": "https://rkito.com/schemas/crp/v0.7/semantic-model-page.schema.json"
+      }
+    },
+    {
+      "name": "context_lenses",
+      "group": "context",
+      "scopes": [
+        "steering.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-lenses"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "summary": "context.lenses (CRP 0.7): the Lenses that apply to resources (targets, as context_retrieve gave them; contextId adds an earlier resolution's), each with its Checklists and Controls (prompt, response type, enforcement advisory or enforcement, criticality), and why each applies: direct, or inherited with the path of relationships walked. Controls are given, never evaluated.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targets"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "authorityId": {
+            "description": "The Context Authority to ask (CAR 12.3: this endpoint is shared, and this argument picks the authority). Left out: the organisation's steering authority, urn:rkito:ca:<org>:steering. Another org's, or another ledger's, is not found here.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$"
+          },
+          "targets": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/lens-discovery-request.schema.json#/properties/targets"
+          },
+          "activity": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/lens-discovery-request.schema.json#/properties/activity"
+          },
+          "includeInherited": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/lens-discovery-request.schema.json#/properties/includeInherited"
+          },
+          "continuationToken": {
+            "$ref": "https://contextretrievalprotocol.io/schemas/lens-discovery-request.schema.json#/properties/continuationToken"
+          },
+          "contextId": {
+            "description": "rkito's: an earlier resolution's contextId. A resolution goes on from the resources it resolved; a lens request adds them to its targets.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "changeIntentionId": {
+            "description": "Within this change intention (urn:rkito:<org>:chi:<uid>, or its uid): its drafts take the place of the approved versions, and the answer says so (state proposed). Left out: the approved steering.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "limit": {
+            "description": "rkito's: how many Lenses a page holds (default 50).",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "$ref": "https://contextretrievalprotocol.io/schemas/lens-discovery-result.schema.json"
+      }
+    },
+    {
+      "name": "context_authority",
+      "group": "context",
+      "scopes": [
+        "steering.read"
+      ],
+      "access": {
+        "reads": [],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "summary": "The Context Authority Description (CAR 8.5) of the authority this server answers for: who it is, its domain, its scope and the resource types it covers, where its semantic model is read (context_types), the CRP capabilities it offers and those it does not, and the MCP endpoint, authentication, authority selector and versions to reach it by.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "authorityId": {
+            "description": "The Context Authority to ask (CAR 12.3: this endpoint is shared, and this argument picks the authority). Left out: the organisation's steering authority, urn:rkito:ca:<org>:steering. Another org's, or another ledger's, is not found here.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^urn:[A-Za-z0-9][A-Za-z0-9-]{0,31}:\\S+$"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "$ref": "https://contextauthorityregistry.org/schemas/cad/0.10/cad.schema.json"
+      }
+    },
+    {
+      "name": "explore_submit",
+      "group": "explore",
+      "summary": "Record a design exploration before code: two to six options for a change, each with the constructs it touches and your own assessment against the lenses. rkito keeps every option, adds what it checks itself (which constructs exist, how many change, whether it is structural and needs a change intention, overlapping change intentions, lenses you didn't assess) and labels your assessment as yours.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore"
+      ],
+      "emits": [
+        "exploration.recorded"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "options"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "question": {
+            "description": "What you were asked.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ExplorationOptionInput"
+            }
+          },
+          "pick": {
+            "description": "The option you recommend.",
+            "type": "string",
+            "pattern": "^[A-F]$"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "exploration"
+        ],
+        "properties": {
+          "exploration": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Exploration"
+          }
+        }
+      }
+    },
+    {
+      "name": "explore_get",
+      "group": "explore",
+      "summary": "An exploration: the session's latest, or one by uid from any of your own sessions (an editor reads its agent's explorations this way; session_list names each session's latest).",
+      "scopes": [
+        "chi.read",
+        "ledger.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "exploration": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "exploration"
+        ],
+        "properties": {
+          "exploration": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Exploration"
+          }
+        }
+      }
+    },
+    {
+      "name": "explore_choose",
+      "group": "explore",
+      "summary": "Choose an option, with why. rkito records the decision (an ADR with the options ruled out) and, when the option is structural and the session has no change intention, drafts one from it (origin: the exploration and option). Only a person's go-ahead should lead here.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore"
+      ],
+      "emits": [
+        "exploration.chosen",
+        "chi.created"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "exploration",
+          "option",
+          "why"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "exploration": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "option": {
+            "type": "string",
+            "pattern": "^[A-F]$"
+          },
+          "why": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "exploration",
+          "chi"
+        ],
+        "properties": {
+          "exploration": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Exploration"
+          },
+          "chi": {
+            "description": "The session's change intention, or null when the option needs none.",
+            "anyOf": [
+              {
+                "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "intent_state",
+      "group": "intent",
+      "summary": "State the intent in plain words. In a learning session this creates the change intention. rkito says what exists and what is new, shows the controls and the code involved, and asks what it needs to know.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore"
+      ],
+      "emits": [
+        "chi.created",
+        "intent.updated"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "text": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "hints": {
+            "description": "Where the user is looking: paths in the repo, or constructs they named.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "paths": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000
+                }
+              },
+              "refs": {
+                "type": "array",
+                "maxItems": 100,
+                "items": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Ref"
+                }
+              }
+            }
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chi",
+          "intent",
+          "constructs",
+          "code",
+          "overlapping"
+        ],
+        "properties": {
+          "chi": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+          },
+          "intent": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/IntentionGraph"
+          },
+          "constructs": {
+            "description": "The existing constructs the intent touches.",
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Construct"
+            }
+          },
+          "code": {
+            "description": "Where those constructs live in code.",
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/CodeItem"
+            }
+          },
+          "overlapping": {
+            "description": "Other open CHIs touching the same constructs.",
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ChiRef"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "intent_refine",
+      "group": "intent",
+      "summary": "Answer rkito's questions or reword the intent. Returns the next version of the intention graph.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "explore"
+      ],
+      "emits": [
+        "intent.updated"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "answers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "question",
+                "answer"
+              ],
+              "properties": {
+                "question": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+                },
+                "answer": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+                }
+              }
+            }
+          },
+          "text": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "intent"
+        ],
+        "properties": {
+          "intent": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/IntentionGraph"
+          }
+        }
+      }
+    },
+    {
+      "name": "intent_get",
+      "group": "intent",
+      "summary": "The intention graph, latest or a given version.",
+      "scopes": [
+        "chi.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "of": {
+            "description": "One of the caller's own sessions to read (or, for session_reload_steering, act on) instead of this one: an editor reading its agent's session through its own. The call is the calling session's (its notices, its audit); the other session's messages stay unshown and its conversation untouched. Anyone else's session is not_found.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "intent"
+        ],
+        "properties": {
+          "intent": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/IntentionGraph"
+          }
+        }
+      }
+    },
+    {
+      "name": "actions_submit",
+      "group": "actions",
+      "summary": "State the planned changes as an action graph. rkito answers with a verdict per node. Nodes that change Architecture or Steering need design.propose; nodes that change Code need work.report.",
+      "scopes": [
+        "design.propose",
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "actions.updated"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "nodes"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "nodes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ActionNodeInput"
+            }
+          },
+          "replaces": {
+            "description": "The version this one replaces. Absent for the first.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ActionGraph"
+          }
+        }
+      }
+    },
+    {
+      "name": "actions_get",
+      "group": "actions",
+      "summary": "The action graph with verdicts and statuses, latest or a given version.",
+      "scopes": [
+        "chi.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "of": {
+            "description": "One of the caller's own sessions to read (or, for session_reload_steering, act on) instead of this one: an editor reading its agent's session through its own. The call is the calling session's (its notices, its audit); the other session's messages stay unshown and its conversation untouched. Anyone else's session is not_found.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ActionGraph"
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_get",
+      "group": "chi",
+      "summary": "The session's change intention: status, branch, versions, questions, sessions, pull requests.",
+      "scopes": [
+        "chi.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "of": {
+            "description": "One of the caller's own sessions to read (or, for session_reload_steering, act on) instead of this one: an editor reading its agent's session through its own. The call is the calling session's (its notices, its audit); the other session's messages stay unshown and its conversation untouched. Anyone else's session is not_found.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chi"
+        ],
+        "properties": {
+          "chi": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+          },
+          "lastCheck": {
+            "description": "The latest chi_check result, read only; null when never checked.",
+            "oneOf": [
+              {
+                "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Check"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_check",
+      "group": "chi",
+      "summary": "Would the design as a whole pass? A verdict per lens, with reasons and what to change.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "explore"
+      ],
+      "emits": [
+        "check.completed"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check"
+        ],
+        "properties": {
+          "check": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Check"
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_ask",
+      "group": "chi",
+      "summary": "Raise a question only a person can decide. It lands on the CHI for its reviewers; the answer comes back as a notice.",
+      "scopes": [
+        "design.propose",
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "question.raised"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "text": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "about": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "question"
+        ],
+        "properties": {
+          "question": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Question"
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_submit",
+      "group": "chi",
+      "summary": "Send the CHI to review. People approve or return it in the app; only approval changes a ledger.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "explore"
+      ],
+      "emits": [
+        "chi.status"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "summary": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chi"
+        ],
+        "properties": {
+          "chi": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_discard",
+      "group": "chi",
+      "summary": "Drop the session's change intention. Allowed only while it is being explored and has never been sent to review, and only for the principal who created it. The session stays, and can only read from then on.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "explore"
+      ],
+      "emits": [
+        "chi.discarded"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "reason": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chi"
+        ],
+        "properties": {
+          "chi": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_go",
+      "group": "chi",
+      "summary": "Move to an existing change intention, by name or uid. A session with no change intention joins it. A session on another one ends, handing over to your open session on this one from this client, or to a new one. Later calls without a handle work in the session the answer names.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "session.started",
+        "session.resumed",
+        "session.ended"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chi"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "chi": {
+            "description": "The change intention to move to: its name or uid.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "chi",
+          "how",
+          "left"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session now worked in. Later calls without a handle work in it.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Session"
+          },
+          "chi": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+          },
+          "how": {
+            "description": "attached: the session had no change intention and joined this one. resumed: your open session on it from this client. opened: a new session on it. already: the session was on it.",
+            "enum": [
+              "attached",
+              "resumed",
+              "opened",
+              "already"
+            ]
+          },
+          "left": {
+            "description": "The session that ended because it was on another change intention, handing over to this one; null when none ended.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "uid",
+                  "name"
+                ],
+                "properties": {
+                  "uid": {
+                    "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+                  },
+                  "name": {
+                    "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Name"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_new",
+      "group": "chi",
+      "summary": "Create a change intention and move to it, as chi_go does. Its name is the git branch. A name that exists is refused unless new is true, which takes the next free suffix (partial-refunds-2). Needs design.propose and a repository, given here or on the session.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "chi.created",
+        "session.started",
+        "session.ended"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "name": {
+            "description": "The change intention's name, formed like a branch name.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Name"
+          },
+          "new": {
+            "description": "Create even though the name exists: the next free suffix is used.",
+            "type": "boolean"
+          },
+          "repo": {
+            "description": "The repository the agent works in (owner/name), when it works on code. Kept on the session it moves to; a new change intention needs one, here or on the session.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "commit": {
+            "description": "The commit the agent is at, when it works on code.",
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,64}$"
+          },
+          "onBranch": {
+            "description": "The branch the agent is on now. A fact for the record; the change intention decides the branch.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session",
+          "chi",
+          "how",
+          "left"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session now worked in. Later calls without a handle work in it.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Session"
+          },
+          "chi": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+          },
+          "how": {
+            "description": "attached: the session had no change intention and joined this one. resumed: your open session on it from this client. opened: a new session on it. already: the session was on it.",
+            "enum": [
+              "attached",
+              "resumed",
+              "opened",
+              "already"
+            ]
+          },
+          "left": {
+            "description": "The session that ended because it was on another change intention, handing over to this one; null when none ended.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "uid",
+                  "name"
+                ],
+                "properties": {
+                  "uid": {
+                    "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+                  },
+                  "name": {
+                    "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Name"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "chi_ls",
+      "group": "chi",
+      "summary": "List change intentions, newest first: yours by default, or the organisation’s with all. Each with its name (its git branch), code, title, A2D status, who made it and your open session on it. From the steering ledger; a page at a time. Change intentions you started in a session and have not submitted yet are not listed: the answer says which.",
+      "scopes": [
+        "chi.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          },
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ],
+        "writes": [],
+        "any": true
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer’s session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "all": {
+            "description": "The whole organisation’s, not only yours.",
+            "type": "boolean",
+            "default": false
+          },
+          "status": {
+            "description": "Only those in this status.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ChiStatus"
+          },
+          "limit": {
+            "description": "How many in a page.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20
+          },
+          "cursor": {
+            "description": "The nextCursor of the page before.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "changeIntentions",
+          "nextCursor",
+          "mine"
+        ],
+        "properties": {
+          "changeIntentions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "uid",
+                "name",
+                "status",
+                "branch",
+                "session"
+              ],
+              "properties": {
+                "uid": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+                },
+                "name": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Name"
+                },
+                "code": {
+                  "description": "As people quote it: CHI-0143.",
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "title": {
+                  "description": "A short human title: New vision (4).",
+                  "type": "string",
+                  "maxLength": 300
+                },
+                "status": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ChiStatus"
+                },
+                "branch": {
+                  "description": "The git branch: exactly the change intention’s name.",
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Name"
+                },
+                "createdBy": {
+                  "description": "Who made it: their user uid.",
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+                },
+                "createdAt": {
+                  "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Time"
+                },
+                "session": {
+                  "description": "Your open session on it, latest first; null when you have none.",
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "uid",
+                        "name"
+                      ],
+                      "properties": {
+                        "uid": {
+                          "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+                        },
+                        "name": {
+                          "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Name"
+                        }
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "description": "Pass it as cursor for the next page; null on the last page.",
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mine": {
+            "description": "True when only yours are listed.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "work_begin",
+      "group": "work",
+      "summary": "What am I building: the approved design, the controls and patterns on it, and the code involved today.",
+      "scopes": [
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "code"
+      ],
+      "emits": [
+        "chi.status"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "packet"
+        ],
+        "properties": {
+          "packet": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/WorkPacket"
+          }
+        }
+      }
+    },
+    {
+      "name": "work_check",
+      "group": "work",
+      "summary": "Check a proposed write before it lands (an agent's PreToolUse hook): is every path inside the session's change intention, and what do rkito's lenses say of the diff. The verdict follows the guard mode: pass, held (a lens fails) or blocked (outside the scope). Every check is kept on the session. rkito sees only what it is told here.",
+      "scopes": [
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "work.deviation"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "paths"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "paths": {
+            "description": "Repo-relative paths the write touches.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "symbols": {
+            "type": "array",
+            "maxItems": 5000,
+            "items": {
+              "type": "string",
+              "maxLength": 600
+            }
+          },
+          "diff": {
+            "description": "The proposed write as a unified diff, at most 200 KB. Sent only when the org's settings allow it.",
+            "type": "string",
+            "maxLength": 204800
+          },
+          "guardMode": {
+            "description": "The workspace's guard mode; guarded when absent.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/GuardMode"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check",
+          "deviations"
+        ],
+        "properties": {
+          "check": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/WriteCheck"
+          },
+          "deviations": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Deviation"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "work_check_outcome",
+      "group": "work",
+      "summary": "Record what became of a checked write (the agent's PostToolUse hook, or the editor): landed, fixed or reverted. Only a check of one of the caller's own sessions; work_writes shows it.",
+      "scopes": [
+        "work.report",
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "work.write_outcome"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check",
+          "outcome"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "check": {
+            "description": "The write check's uid (wc_…), from work_check.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "outcome": {
+            "enum": [
+              "landed",
+              "fixed",
+              "reverted"
+            ]
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "write"
+        ],
+        "properties": {
+          "write": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/WriteRecord"
+          }
+        }
+      }
+    },
+    {
+      "name": "work_writes",
+      "group": "work",
+      "summary": "The write checks of one of my sessions, newest first: the agent's session, read by the editor through its own. By default my latest active session on this repo with a change intention. Never another person's sessions. When there is none, the answer is empty: no session, no change intention, no writes.",
+      "scopes": [
+        "session"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "of": {
+            "description": "One of my sessions; default: my latest active session on this repo with a change intention.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "since": {
+            "description": "Only checks after this time.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Time"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sessionUid",
+          "chi",
+          "writes"
+        ],
+        "properties": {
+          "sessionUid": {
+            "oneOf": [
+              {
+                "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chi": {
+            "oneOf": [
+              {
+                "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ChiRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "writes": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/WriteRecord"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "work_audit",
+      "group": "work",
+      "summary": "A local audit of a diff: the same lenses and ledger as the pull request check, plus the session's change intention's scope. would_block when a lens fails or a path is outside the scope. Kept, so earlier runs show what was fixed.",
+      "scopes": [
+        "lens.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-lenses"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "diff"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "diff": {
+            "description": "Unified diff, at most 2 MB.",
+            "type": "string",
+            "maxLength": 2097152
+          },
+          "base": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "head": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "paths": {
+            "description": "The paths to audit; from the diff when absent.",
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "type": "string",
+              "maxLength": 1000
+            }
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "audit"
+        ],
+        "properties": {
+          "audit": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/AuditRun"
+          }
+        }
+      }
+    },
+    {
+      "name": "work_report",
+      "group": "work",
+      "summary": "Report progress on one action node. Shown live in the app.",
+      "scopes": [
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "code"
+      ],
+      "emits": [
+        "work.progress"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "node",
+          "status"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "node": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "status": {
+            "enum": [
+              "doing",
+              "done",
+              "dropped"
+            ]
+          },
+          "note": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Text"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/ActionGraph"
+          }
+        }
+      }
+    },
+    {
+      "name": "work_link_pull_request",
+      "group": "work",
+      "summary": "Tie a pull request to the CHI and the session. The assistant opened it; rkito never writes code.",
+      "scopes": [
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "code"
+      ],
+      "emits": [
+        "work.pull_request_linked"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 1000,
+            "pattern": "^https://"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "chi"
+        ],
+        "properties": {
+          "chi": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Chi"
+          }
+        }
+      }
+    },
+    {
+      "name": "concepts_for_file",
+      "group": "concepts",
+      "summary": "The concepts that apply to a file, nearest first: those a 'rkito: CON-12' comment in the file names, those placed on its component, then on its system. Each says whether it holds for this code, its rules, the lenses that check it, the policy that governs it and the guide to follow. The same answer the side panel shows a person, as data. Served from the concept pack this service keeps (asOf is its time); with for=editor it also carries the triggers the editor matches while typing.",
+      "scopes": [
+        "steering.read",
+        "code.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "owner/name; the session's repository when left out."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The file's path in the repository."
+          },
+          "branch": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "for": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "editor"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "component",
+          "system",
+          "concepts",
+          "counts",
+          "read_more",
+          "asOf"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "component": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "system": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "concepts": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "code",
+                "name",
+                "holds",
+                "scope",
+                "rules",
+                "checked_by",
+                "governed_by",
+                "guide",
+                "evidence",
+                "via"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 31
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "holds": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "type": "string",
+                  "enum": [
+                    "FILE",
+                    "COMPONENT",
+                    "SYSTEM"
+                  ]
+                },
+                "rules": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "checked_by": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  }
+                },
+                "governed_by": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  }
+                },
+                "guide": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "evidence": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "via": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "component",
+              "system"
+            ],
+            "properties": {
+              "file": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "component": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "system": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "read_more": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "asOf": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pending": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "concepts_card",
+      "group": "concepts",
+      "summary": "The card of a concept for hovering a call, key or identifier in code that is tied to it: what it is, how it relates to its neighbours, whether it holds for this code and what it was left on for. The editor shows it as a reference chip is shown in rkito. Served from the concept pack.",
+      "scopes": [
+        "steering.read",
+        "code.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "card",
+          "asOf"
+        ],
+        "properties": {
+          "card": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": true,
+                "required": [
+                  "code",
+                  "name"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 31
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                }
+              }
+            ]
+          },
+          "asOf": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "concepts_jit",
+      "group": "concepts",
+      "summary": "The just-in-time card for an edit that matches a rule of a concept that applies to the file: why now, what to do, what happens otherwise. Answers show=false when the person already dismissed this rule for this file, or the card was shown for this file today. The editor matches the rule's triggers itself while typing and asks once per match.",
+      "scopes": [
+        "steering.read",
+        "code.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "rule",
+          "path"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31
+          },
+          "rule": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "matched": {
+            "type": "string",
+            "minLength": 0,
+            "maxLength": 300
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "show",
+          "asOf"
+        ],
+        "properties": {
+          "show": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "DISMISSED_TODAY",
+              "SHOWN_TODAY",
+              "UNKNOWN_RULE",
+              "NO_PACK"
+            ]
+          },
+          "card": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "code",
+              "name"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 31
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            }
+          },
+          "asOf": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "concepts_report_anchors",
+      "group": "concepts",
+      "summary": "The 'rkito: CON-12' comments the editor found in one file: the whole set for that file (an empty list removes them). Allowed in every session mode (it records the editor's own findings, not a change to rkito). Recorded here and delivered to rkito asynchronously; rkito keeps them as code anchors, which place the concept on the code. A session never writes to rkito itself.",
+      "scopes": [
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "concepts.anchors_reported"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "anchors"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "commit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "anchors": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "line"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2,5}-[0-9]+$"
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "col": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            }
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "queued",
+          "anchors"
+        ],
+        "properties": {
+          "queued": {
+            "type": "boolean"
+          },
+          "anchors": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "concepts_report_copies",
+      "group": "concepts",
+      "summary": "One file the editor found in the workspace that may be a rendered copy of a concept (it carries the stamp 'generated by rkito from <CODE> v<N>' in an HTML or YAML comment): its whole text, up to 100000 characters. A file that no longer carries the stamp is still sent, so rkito drops the copy it kept. Allowed in every session mode (it records the editor's own findings, not a change to rkito). Recorded here and delivered to rkito asynchronously; rkito keeps the copy and tells when it is out of date. A session never writes to rkito itself.",
+      "scopes": [
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "concepts.copies_reported"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "text"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "queued"
+        ],
+        "properties": {
+          "queued": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "concepts_dismiss",
+      "group": "concepts",
+      "summary": "A card dismissed in the editor with the reason: the readers already moved, it is an approved exception, or something else (say what). Recorded here, so the card does not come back for this file, and delivered to rkito asynchronously, where the rule shows how often it was dismissed and why.",
+      "scopes": [
+        "work.report"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:work-report"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "concepts.dismissed"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "rule",
+          "path",
+          "reason"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 31
+          },
+          "rule": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "ALREADY_MOVED",
+              "APPROVED_EXCEPTION",
+              "OTHER"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "exception": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "queued"
+        ],
+        "properties": {
+          "queued": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "skill_get",
+      "group": "skill",
+      "summary": "The pinned content of an approved skill offered to the session (the skill offers notice on its first answer), as a SKILL.md with rkito frontmatter (format agent-skill). Only a skill approved here, in scope for the session, at the approved version. It changes nothing in rkito; the service notes that the skill was loaded, for the use and reach figures (skill.loaded).",
+      "scopes": [
+        "skills.read"
+      ],
+      "access": {
+        "reads": [
+          {
+            "ledger": "steering",
+            "operation": "urn:crp:capability:context-resolution"
+          }
+        ],
+        "writes": []
+      },
+      "writes": false,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "skill"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "skill": {
+            "description": "The skill's code, as it was offered.",
+            "type": "string",
+            "pattern": "^SKL-\\d+$"
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "skill",
+          "format",
+          "content"
+        ],
+        "properties": {
+          "skill": {
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/SkillOffer"
+          },
+          "format": {
+            "const": "agent-skill"
+          },
+          "content": {
+            "description": "The SKILL.md, rendered by rkito and stamped; the files of the skill's folder are not sent.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200000
+          }
+        }
+      }
+    },
+    {
+      "name": "skill_request",
+      "group": "skill",
+      "summary": "Ask for a skill this organisation does not have. rkito opens the import change intention, or joins the one already open; the answer is not immediate (the request travels to rkito's app), so the change intention's code and state arrive as a skill_requested notice, and a repeat of the same request answers what is known.",
+      "scopes": [
+        "design.propose"
+      ],
+      "access": {
+        "reads": [],
+        "writes": [
+          {
+            "ledger": "steering",
+            "operation": "urn:rkito:crp:capability:change-intention"
+          }
+        ]
+      },
+      "writes": true,
+      "modes": [
+        "read",
+        "explore",
+        "code"
+      ],
+      "emits": [
+        "skill.requested"
+      ],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "session": {
+            "description": "The session handle. Leave it out to work in your open session from this client, or in one opened for this call; the answer's session says which.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Uid"
+          },
+          "source": {
+            "description": "Where the skill is: marketplace:publisher/skill or marketplace:publisher/skill@version.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "why": {
+            "description": "Why the agent wants it, for the reviewers.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "workspace": {
+            "description": "Where the agent works (repo, commit, branch, installed skills). Optional; a client such as the a2d plugin adds it to every call.",
+            "$ref": "https://rkito.com/mcp/spec/protocol/v0.4/shapes.schema.json#/$defs/Workspace"
+          }
+        }
+      },
+      "data": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "request",
+          "state",
+          "chi"
+        ],
+        "properties": {
+          "request": {
+            "description": "The request's uid.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "in_analysis",
+              "in_review"
+            ]
+          },
+          "chi": {
+            "description": "The import change intention's code, once rkito's app has answered; null while the request is queued.",
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 31
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

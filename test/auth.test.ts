@@ -1,5 +1,5 @@
-// `rkito login`, `status` and `logout` against a fake sign-in server: discovery, registration once, the browser round
-// trip on a loopback address, PKCE, where the tokens are kept, and refresh.
+// `rkito login`, `status` and `logout` against a fake sign-in server: discovery, the CLI's client document, the browser
+// round trip on a loopback address, PKCE, where the tokens are kept, and refresh.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,19 +51,15 @@ describe("rkito login", () => {
     expect(asked.searchParams.get("code_challenge_method")).toBe("S256");
     expect(asked.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/callback$/);
 
-    expect(f.registrations).toEqual([
-      { client_name: "rkito CLI", redirect_uris: ["http://127.0.0.1/callback"], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" },
-    ]);
+    // The CLI registers nowhere: its client id is the address of the document that describes it.
+    expect(asked.searchParams.get("client_id")).toBe("https://rkito.com/oauth/cli.json");
+    expect(f.tokenRequests[0].get("client_id")).toBe("https://rkito.com/oauth/cli.json");
     expect(f.tokenRequests[0].get("grant_type")).toBe("authorization_code");
 
     const file = join(c.home, "credentials.json");
     const stored = JSON.parse(readFileSync(file, "utf8"));
-    expect(stored).toMatchObject({ issuer: `${f.url}/auth`, resource: f.url, clientId: "client_1", refreshToken: "refresh_1" });
+    expect(stored).toMatchObject({ issuer: `${f.url}/auth`, resource: f.url, clientId: "https://rkito.com/oauth/cli.json", refreshToken: "refresh_1" });
     if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
-
-    // Registered once: the second sign-in reuses the client id.
-    expect(await main(["login"], c.ctx)).toBe(0);
-    expect(f.registrations).toHaveLength(1);
   });
 
   it("status says who is signed in and where; logout forgets it", async () => {

@@ -23,7 +23,7 @@ two always agree.
 You need Node.js 20 or later and git.
 
 ```
-npm install --global github:rkito-Inc/a2d-cli
+npm install --global @rkito/cli
 rkito --version
 ```
 
@@ -45,6 +45,56 @@ Where the sign-in is kept:
 
 `rkito status` says who is signed in, to which org, where the sign-in is kept, and this repo's guard mode and
 hook. `rkito logout` forgets the sign-in on this machine.
+
+## Run as an agent
+
+A script, a server or a cloud coding session has no person at a browser. Register the agent in rkito (Settings ›
+Members › Agents); rkito shows a one-time code. On the machine where the agent runs:
+
+```
+rkito agent enroll rkito_enr_…
+```
+
+The CLI makes a key pair on that machine, sends rkito the public half with the code, and from then on signs in as the
+agent. The private half never leaves the machine.
+
+- **The code works once, for 15 minutes.** A second use is refused. For another machine, or after the key ends, get a
+  new code on the agent's page. An agent has one key at a time, so enrolling again ends the earlier one.
+- **If the agent still needs an approver,** enrolling works and the agent has no access until someone approves it. You
+  don't need a new code then.
+- **The key ends** at the agent's rotation limit; `rkito status` shows the date.
+- **One sign-in per machine.** Enrolling replaces your own sign-in there. `rkito login` is refused on an enrolled
+  machine, so that it can't lose the agent's key; run `rkito logout` first.
+- `rkito logout` forgets the key on the machine. To stop it in rkito as well, end it on the agent's page.
+
+The key is kept where a sign-in is (above). On a machine with no credential store that is
+`~/.rkito/credentials.json`: anyone who can read that file can sign in as the agent.
+
+### Claude Code as the agent
+
+On a machine enrolled as an agent, Claude Code can use rkito's MCP server as that agent. Add the server with the CLI as
+its `headersHelper`:
+
+```json
+{
+  "mcpServers": {
+    "rkito": {
+      "type": "http",
+      "url": "https://mcp-eng.rkito.com",
+      "headersHelper": "rkito agent headers"
+    }
+  }
+}
+```
+
+`rkito agent headers` signs in with the agent's key and prints `{"Authorization":"Bearer …"}`, a token that works for 5
+minutes. It never prints the key. Claude Code runs it when it connects, and again when rkito says the token has ended. If
+the agent waits for an approver, is paused or its key has ended, the command prints nothing, says why on stderr and exits
+with 2.
+
+In a project's `.mcp.json`, Claude Code runs a `headersHelper` only once that folder is trusted. A session with no person,
+such as `claude -p`, can't answer that question: add the server for the user instead
+(`claude mcp add-json --scope user rkito '{"type":"http","url":"https://mcp-eng.rkito.com","headersHelper":"rkito agent headers"}'`).
 
 ## Audit before you commit
 
@@ -72,7 +122,8 @@ How to read it:
 `rkito audit --local --json` prints rkito's whole answer as JSON instead, with the earlier runs and the held
 writes of your agent's session.
 
-The audit runs in a read-only rkito session for the repo, which the CLI keeps and resumes on every run. It never
+The CLI tells rkito the repo, the commit and the branch on every run; rkito finds the change intention from the branch.
+On a detached HEAD there is none, and only the lenses are checked. The audit never
 changes anything in rkito's ledgers.
 
 ### Exit codes
@@ -81,7 +132,7 @@ changes anything in rkito's ledgers.
 | --- | --- |
 | 0 | Would pass, or nothing to audit. Also: would block, in Advisory or Guarded mode (see Guard mode). |
 | 1 | Would block, in Strict mode: a lens fails or a file is outside the change intention's scope. |
-| 2 | Could not audit: not signed in, not a git repository, rkito unreachable or refusing, a change over 2 MB. |
+| 2 | Could not audit: not signed in, an agent rkito refuses, not a git repository, rkito unreachable or refusing, a change over 2 MB. |
 
 ## Run it on every commit
 
@@ -132,6 +183,11 @@ mkdir -p .rkito && echo advisory > .rkito/guard-mode
 | `RKITO_GUARD_MODE` | `advisory`, `guarded` or `strict` (see above). |
 | `RKITO_TOKEN_STORE=file` | Keep the sign-in in `~/.rkito/credentials.json`, not the OS keychain. |
 | `RKITO_HOME` | Where the CLI keeps its files. Default `~/.rkito`. |
+
+## Licence
+
+[PolyForm Shield 1.0.0](LICENSE). The source is available, and you may use the CLI for any purpose, commercial use
+included, except to provide a product that competes with rkito.
 
 ## For developers
 

@@ -1,0 +1,61 @@
+# Publishes @rkito/cli to npm when a version tag (vX.Y.Z) is pushed. Nothing else publishes it.
+# First release: uses the NPM_TOKEN repository secret (a short-lived granular token, publish on the @rkito scope only).
+# After it: npm trusted publishing (OIDC) for this workflow is set up on npmjs.com and NPM_TOKEN is deleted; the
+# id-token permission below is what trusted publishing and provenance use.
+name: publish
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - name: The tag is the package's version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(node -p "require('./package.json').version")"
+          if [ "$tag" != "$version" ]; then echo "tag v$tag does not match package.json $version"; exit 1; fi
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: What would be published
+        run: npm pack --dry-run
+
+      - name: Publish
+        # --provenance links the package to this commit and workflow; npm accepts it only from a public repository,
+        # so it is added only when this repository is public.
+        run: |
+          if [ "$(gh api repos/${GITHUB_REPOSITORY} --jq .visibility)" = "public" ]; then
+            npm publish --access public --provenance
+          else
+            npm publish --access public
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GH_TOKEN: ${{ github.token }}

@@ -70,6 +70,32 @@ agent. The private half never leaves the machine.
 The key is kept where a sign-in is (above). On a machine with no credential store that is
 `~/.rkito/credentials.json`: anyone who can read that file can sign in as the agent.
 
+### Claude Code as the agent
+
+On a machine enrolled as an agent, Claude Code can use rkito's MCP server as that agent. Add the server with the CLI as
+its `headersHelper`:
+
+```json
+{
+  "mcpServers": {
+    "rkito": {
+      "type": "http",
+      "url": "https://mcp-eng.rkito.com",
+      "headersHelper": "rkito agent headers"
+    }
+  }
+}
+```
+
+`rkito agent headers` signs in with the agent's key and prints `{"Authorization":"Bearer …"}`, a token that works for 5
+minutes. It never prints the key. Claude Code runs it when it connects, and again when rkito says the token has ended. If
+the agent waits for an approver, is paused or its key has ended, the command prints nothing, says why on stderr and exits
+with 2.
+
+In a project's `.mcp.json`, Claude Code runs a `headersHelper` only once that folder is trusted. A session with no person,
+such as `claude -p`, can't answer that question: add the server for the user instead
+(`claude mcp add-json --scope user rkito '{"type":"http","url":"https://mcp-eng.rkito.com","headersHelper":"rkito agent headers"}'`).
+
 ## Audit before you commit
 
 ```

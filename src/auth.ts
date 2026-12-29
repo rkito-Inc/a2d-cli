@@ -179,6 +179,13 @@ export class Auth {
     return next.accessToken;
   }
 
+  /** The Authorization header for an MCP client on this machine, with a token made now: full life, whatever was kept. Agents only. */
+  async agentHeaders(): Promise<{ Authorization: string }> {
+    const found = await this.current();
+    if (!found?.tokens.agent) throw new SignInError(`this machine is not an agent of ${this.deps.mcpUrl}. Run: rkito agent enroll <code>`, "not_enrolled");
+    return { Authorization: `Bearer ${await this.agentToken(found.tokens)}` };
+  }
+
   /** Waits for the browser's answer on a loopback address of this machine (RFC 8252). */
   private browserRoundTrip(url: (redirectUri: string) => string): Promise<{ query: URLSearchParams; redirectUri: string }> {
     const open = this.deps.openBrowser ?? openInBrowser;

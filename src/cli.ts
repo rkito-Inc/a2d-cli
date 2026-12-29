@@ -16,6 +16,7 @@ Usage:
   rkito logout                Forget the sign-in on this machine
   rkito status                Who is signed in, where the sign-in is kept, and this repo's guard mode and hook
   rkito agent enroll <code>   Make this machine an agent registered in rkito, with the one-time code rkito showed
+  rkito agent headers         Print the enrolled agent's Authorization header as JSON, for an MCP client's headersHelper
   rkito audit --local         Audit the change about to be committed (staged, else the working tree against HEAD)
       --json                  Print rkito's answer as JSON
   rkito hook install          Run the audit before each commit (a git pre-commit hook; an existing hook is kept)
@@ -27,6 +28,7 @@ Options:
   -v, --version               The version
 
 Exit codes for agent enroll: 0 enrolled (also when an approver still has to say yes), 2 not enrolled, or no sign-in yet.
+Exit codes for agent headers: 0 printed, 2 no token (the reason is on stderr, and nothing is printed).
 Exit codes for audit: 0 would pass (and would block, in Advisory or Guarded mode), 1 would block in Strict mode,
 2 could not audit.`;
 
@@ -70,8 +72,9 @@ export async function main(argv: string[], ctx: Ctx): Promise<number> {
     case "status":
       return status(ctx);
     case "agent":
+      if (sub === "headers" && positionals.length === 2) return headers(ctx);
       if (sub !== "enroll" || positionals.length !== 3) {
-        ctx.err("rkito: rkito agent enroll <code>, with the one-time code from the agent's page in rkito.");
+        ctx.err("rkito: rkito agent enroll <code>, with the one-time code from the agent's page in rkito, or rkito agent headers.");
         return EXIT.error;
       }
       return enroll(ctx, positionals[2]);
@@ -122,6 +125,23 @@ async function enroll(ctx: Ctx, code: string): Promise<number> {
       return 0;
     }
     ctx.err(`rkito: enrolled, but not signed in yet: ${whyAgentRefused(e)}`);
+    return EXIT.error;
+  }
+}
+
+/** For an MCP client's headersHelper: the header alone on stdout, or nothing there and the reason on stderr. */
+async function headers(ctx: Ctx): Promise<number> {
+  // Claude Code names the server it asks for: the agent's token goes to rkito's MCP server only.
+  const asked = ctx.env.CLAUDE_CODE_MCP_SERVER_URL;
+  if (asked && (!URL.canParse(asked) || new URL(asked).origin !== new URL(ctx.mcpUrl).origin)) {
+    ctx.err(`rkito: no token for ${asked}: this machine's rkito is ${ctx.mcpUrl} (set another with --mcp-url).`);
+    return EXIT.error;
+  }
+  try {
+    ctx.out(JSON.stringify(await ctx.auth().agentHeaders()));
+    return 0;
+  } catch (e) {
+    ctx.err(`rkito: no token: ${e instanceof SignInError && e.code === "not_enrolled" ? e.message : whyAgentRefused(e)}`);
     return EXIT.error;
   }
 }

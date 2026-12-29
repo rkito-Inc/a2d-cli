@@ -155,6 +155,58 @@ describe("an enrolled agent", () => {
   });
 });
 
+describe("rkito agent headers", () => {
+  /** Runs it on its own: what it alone printed. */
+  async function headers(c: Awaited<ReturnType<typeof signedOut>>) {
+    c.out.length = c.err.length = 0;
+    return main(["agent", "headers"], c.ctx);
+  }
+
+  it("prints the header and nothing else, never the key", async () => {
+    const c = await enrolled();
+    expect(await headers(c)).toBe(0);
+    expect(c.out).toEqual(['{"Authorization":"Bearer good-token"}']);
+    expect(c.err).toEqual([]);
+  });
+
+  it("makes a new token with the key each time, even when the last still runs", async () => {
+    const c = await enrolled();
+    await c.ctx.tokens().save({ ...(await stored(c)), accessToken: "older-token", expiresAt: Date.now() + 200_000 });
+    expect(await headers(c)).toBe(0);
+    expect(c.out).toEqual(['{"Authorization":"Bearer good-token"}']);
+    expect((await stored(c)).agent).toBeDefined();
+  });
+
+  it.each([
+    ["waiting for an approver", "authorization_pending", 400, /waiting for an approver in rkito/],
+    ["paused", "invalid_grant", 400, /the agent is paused/],
+    ["with a key that has ended", "invalid_client", 401, /Get a new code/],
+  ])("an agent %s gets nothing on stdout and a failure, though its last token still runs", async (_name, code, status, why) => {
+    const c = await enrolled();
+    refuse(code, "the agent is paused", status);
+    expect(await headers(c)).toBe(2);
+    expect(c.out).toEqual([]);
+    expect(c.err).toHaveLength(1);
+    expect(c.err[0]).toMatch(why);
+  });
+
+  it("a person's sign-in is never handed out", async () => {
+    const c = await ctxFor(f, tempRepo());
+    expect(await headers(c)).toBe(2);
+    expect(c.out).toEqual([]);
+    expect(c.err[0]).toMatch(/not an agent of .*rkito agent enroll <code>/);
+  });
+
+  it("gives no token for a server that is not this rkito", async () => {
+    const c = await enrolled();
+    c.ctx.env.CLAUDE_CODE_MCP_SERVER_URL = "https://mcp.example.com/";
+    expect(await headers(c)).toBe(2);
+    expect(c.out).toEqual([]);
+    c.ctx.env.CLAUDE_CODE_MCP_SERVER_URL = `${f.url}/`;
+    expect(await headers(c)).toBe(0);
+  });
+});
+
 describe("what is published", () => {
   it("carries the licence and its notice", () => {
     const root = join(__dirname, "..");

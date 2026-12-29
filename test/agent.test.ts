@@ -4,7 +4,7 @@ import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli";
-import { ctxFor, fakeRkito, git, sessionTools, tempRepo, type FakeRkito } from "./fakes";
+import { ctxFor, fakeRkito, git, tempRepo, type FakeRkito } from "./fakes";
 
 const CODE = `rkito_enr_${"a".repeat(49)}`;
 let f: FakeRkito;
@@ -26,7 +26,6 @@ const refuse = (error: string, error_description: string, status = 400) => (f.ag
 
 /** An audit rkito would pass, on a staged change. */
 async function audit(c: Awaited<ReturnType<typeof signedOut>>) {
-  sessionTools(f);
   f.tools.work_audit = () => ({ data: { audit: { verdict: "would_pass", results: [], findings: [], passed: 1, warned: 0, blocked: 0 } } });
   writeFileSync(join(c.ctx.cwd, "a.ts"), "export const a = 1;\n");
   git(c.ctx.cwd, "add", ".");

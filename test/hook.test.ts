@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli";
 import { CHAINED, HOOK_MARK, hookScript } from "../src/hook";
 import { blockedAudit, boardAudit } from "./board";
-import { ctxFor, fakeRkito, git, mkdtempSync, sessionTools, tempRepo, type FakeRkito } from "./fakes";
+import { ctxFor, fakeRkito, git, mkdtempSync, tempRepo, type FakeRkito } from "./fakes";
 
 let bundle: string;
 let f: FakeRkito;
@@ -23,7 +23,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   f = await fakeRkito();
-  sessionTools(f);
   f.tools.work_audit = () => ({ data: { audit: boardAudit() } });
   f.tools.ledger_locate = () => ({ data: { items: [] } });
   repo = tempRepo();

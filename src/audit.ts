@@ -2,11 +2,10 @@
 // rkito/cda pull request check, plus scope. The CLI is a thin client of the MCP tool work_audit (the VS Code
 // extension calls the same tool, so the two always agree):
 //   1. the change: the staged diff (`git diff --cached`), else the working tree against HEAD;
-//   2. this repo's read-only rkito session (session.ts);
-//   3. work_audit with the diff, HEAD as the base, and the changed paths;
-//   4. the number of entities the change touches (the first line): the answer's `entities`, else counted with
+//   2. work_audit with the diff, HEAD as the base, the changed paths and where it runs (repo.ts);
+//   3. the number of entities the change touches (the first line): the answer's `entities`, else counted with
 //      ledger_locate on the changed paths;
-//   5. the answer as board V6 prints it (format.ts), or as JSON with --json.
+//   4. the answer as board V6 prints it (format.ts), or as JSON with --json.
 // Exit codes (board V9's guard table): 0 would pass, or would block in Advisory or Guarded mode (committing anyway;
 // in Guarded it is logged, as work_audit keeps every run); 1 would block in Strict mode; 2 could not audit.
 import { SignInError } from "./auth";
@@ -14,7 +13,7 @@ import { ToolError } from "./mcp";
 import { Audit, formatAudit } from "./format";
 import { GitProblem, MAX_DIFF_BYTES, gitFacts, localChange, repoName } from "./git";
 import { guardMode } from "./guard";
-import { RepoSession } from "./session";
+import { RepoCalls } from "./repo";
 import type { Ctx } from "./ctx";
 
 export const EXIT = { pass: 0, block: 1, error: 2 } as const;
@@ -30,11 +29,11 @@ class CannotAudit extends Error {}
 const LOCATE_MAX = 200;
 
 /** How many constructs the changed paths belong to, or undefined when the Code Ledger couldn't say. */
-async function entities(session: RepoSession, paths: string[]): Promise<number | undefined> {
+async function entities(rkito: RepoCalls, paths: string[]): Promise<number | undefined> {
   try {
     const seen = new Set<string>();
     for (let i = 0; i < paths.length && i < LOCATE_MAX * 5; i += LOCATE_MAX) {
-      const env = await session.call("ledger_locate", { paths: paths.slice(i, i + LOCATE_MAX) });
+      const env = await rkito.call("ledger_locate", { paths: paths.slice(i, i + LOCATE_MAX) });
       for (const item of env?.data?.items ?? []) {
         const c = item?.construct ?? item?.owners?.[0]?.ref;
         if (typeof c === "string") seen.add(c);
@@ -82,14 +81,14 @@ export async function runAudit(ctx: Ctx, opts: AuditOptions): Promise<number> {
 
     const token = await ctx.auth().accessToken();
     if (!token) throw new CannotAudit("you're not signed in to rkito. Run: rkito login (an agent: rkito agent enroll <code>)");
-    const session = new RepoSession({ mcpUrl: ctx.mcpUrl, token, config: ctx.config(), client: ctx.client, fetch: ctx.mcpFetch }, facts);
-    const env = await session.call("work_audit", { diff: change.diff, base: facts.commit, paths: change.paths });
+    const rkito = new RepoCalls({ mcpUrl: ctx.mcpUrl, token, client: ctx.client, fetch: ctx.mcpFetch }, facts);
+    const env = await rkito.call("work_audit", { diff: change.diff, base: facts.commit, paths: change.paths });
     const audit: Audit | undefined = env?.data?.audit;
     if (!audit || (audit.verdict !== "would_pass" && audit.verdict !== "would_block")) throw new CannotAudit("rkito's answer had no verdict");
 
     if (opts.json) ctx.out(JSON.stringify(env.data, null, 2));
     else {
-      const n = typeof audit.entities === "number" ? audit.entities : await entities(session, change.paths);
+      const n = typeof audit.entities === "number" ? audit.entities : await entities(rkito, change.paths);
       for (const line of formatAudit(audit, { repo: repoName(facts.repo), entities: n })) ctx.out(line);
     }
 

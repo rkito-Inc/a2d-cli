@@ -72,3 +72,19 @@ export const blockedAudit = (): Audit => ({
   fixedHeldWrites: 0,
   earlierRuns: [],
 });
+
+/** An audit above as mcp answers it since protocol v0.4: the entity count, every lens's result, and refs and codes throughout. */
+export const asV04 = (a: Audit) => {
+  const full = (l: any) => ({ ...l, ref: l.ref ?? `steer:lens/${l.code}` });
+  const findings = a.findings.map((f) => ({ ...f, lens: full(f.lens) }));
+  const fixed = (a.earlierRuns?.[0]?.findings ?? []).map((f: any) => full(f.lens));
+  const others = Array.from({ length: a.passed - fixed.length }, (_, i) => full({ code: `PS-${100 + i}`, title: `Passing lens ${i}` }));
+  return {
+    ...a,
+    entities: 3,
+    mock: false,
+    findings,
+    lenses: [...findings, ...[...fixed, ...others].map((lens) => ({ lens, result: "pass", judge: "rkito" }))],
+    earlierRuns: (a.earlierRuns ?? []).map((r) => ({ ...r, findings: r.findings!.map((f: any) => ({ ...f, code: f.lens.code, title: f.lens.title, lens: full(f.lens) })) })),
+  };
+};

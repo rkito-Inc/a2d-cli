@@ -12,8 +12,8 @@ It follows design board V6 ("Local audit", the terminal) and the V5–V9 contrac
 CLI's part):
 - `rkito login`, `logout`, `status`: OAuth 2.1 for a public client, as the extension signs in;
 - `rkito agent enroll <code>`: makes the machine a headless agent (agent provisioning, step 5);
-- `rkito audit --local`: the staged diff, else the working tree against HEAD, sent to `work_audit` on the repo's
-  read-only session; printed as board V6 prints it; exit 0 / 1 / 2 by board V9's guard table (which overrides
+- `rkito audit --local`: the staged diff, else the working tree against HEAD, sent to `work_audit` with the repo, commit and
+  branch; printed as board V6 prints it; exit 0 / 1 / 2 by board V9's guard table (which overrides
   the contract's first "exit 1 on would_block");
 - `rkito hook install|uninstall`: a git pre-commit hook running the audit, chaining any hook already there.
 
@@ -46,15 +46,16 @@ Against another MCP server (a local one, say): `rkito --mcp-url http://127.0.0.1
 | `src/oauth.ts` | OAuth 2.1 for a public client: discovery URLs, PKCE, the authorization request, the redirect check, token forms (pure). Copied from the extension |
 | `src/auth.ts` | Sign in and out: discovery, the browser round trip on a loopback address, refresh; enrolling an agent and its tokens. Adapted from the extension's `signIn.ts` |
 | `src/agentKey.ts` | An agent's key pair and the statement signed with it (`private_key_jwt`, RFC 7523) (pure) |
-| `src/store.ts` | Where things are kept: the sign-in in the OS keychain (`@napi-rs/keyring`) or `~/.rkito/credentials.json` (0600); `~/.rkito/config.json` for sessions |
+| `src/store.ts` | Where things are kept: the sign-in in the OS keychain (`@napi-rs/keyring`) or `~/.rkito/credentials.json` (0600) |
 | `src/mcp.ts` | One MCP tool call in the current revision (2026-07-28): the request, and the A2D envelope or refusal (pure). Copied from the extension |
-| `src/session.ts` | The repo's read-only session: start, resume each run, restart when gone. Adapted from the extension's `workspaceSession.ts` |
+| `src/repo.ts` | A tool call from this repo: adds `workspace` (repo, commit, branch); names no session |
 | `src/git.ts` | The repo's facts (root, owner/name, HEAD, branch) and the change to audit |
 | `src/guard.ts` | The guard mode: `RKITO_GUARD_MODE`, else `.rkito/guard-mode`, else guarded |
-| `src/audit.ts` | `rkito audit --local`: the change, the session, `work_audit`, the entity count (`entities`, else `ledger_locate`), exit codes |
+| `src/audit.ts` | `rkito audit --local`: the change, `work_audit`, the entity count (`entities`, else `ledger_locate`), exit codes |
 | `src/format.ts` | The answer as board V6's terminal lines (pure) |
 | `src/hook.ts` | The pre-commit hook: its script, install (chaining an existing hook) and uninstall. The VS Code extension recognises the hook by its line `exec rkito audit --local --hook`; `hook.test.ts` pins the text, so change both together |
 | `test/fakes.ts` | A fake rkito (MCP tools and the sign-in server) on a loopback port, temporary repos, a captured context |
+| `test/spec.ts`, `test/spec/v0.4/` | The MCP protocol spec v0.4 (a copy of mcp's) and its checks: the fake rkito refuses a call the spec does not allow |
 | `test/board.ts` | Board V6's example as `work_audit` answers it, and its terminal lines |
 
 Code copied from the extension says so at the top of the file; keep the copies in step by hand when the extension
@@ -88,12 +89,11 @@ live before a release.
 
 1. `git diff --cached` (the hook: only this); if empty, `git diff HEAD`. Over 2 MB: exit 2.
 2. A current access token (renewed a minute before its end).
-3. The session: the handle held in `~/.rkito/config.json` for this MCP server and repo is resumed with
-   `session_start { resume }`, so rkito records this run's branch and commit; when there is none, or it is gone,
-   `session_start { name: "cli" }` (no `chi`: rkito finds the change intention from the branch), and when that name
-   exists, the person's own `cli` session is resumed, else `new: true`. A `no_session` / `session_ended` refusal
-   mid-call starts again once.
-4. `work_audit { session, diff, base: HEAD, paths }`.
+3. There is no session to start: protocol v0.4 removed `session_start`. A call without a handle works in this client's
+   open session, or in one opened for it, so the CLI keeps nothing between runs. Each call carries
+   `workspace { repo, commit, branch }`; the branch decides the change intention. rkito's session keeps the last branch it
+   was told, so on a detached HEAD the CLI says `HEAD` rather than nothing.
+4. `work_audit { diff, base: HEAD, paths, workspace }`.
 5. Text output only: "N entities" on the first line is the answer's `entities` when the server sends it; else
    `ledger_locate { paths }` (in pieces of 200), counting the distinct constructs the changed files belong to. If
    the Code Ledger can't say, the count is left out.
@@ -119,7 +119,7 @@ removed (`clean` in format.ts). Tokens and diffs are never printed or logged.
 All tests run locally with `npm test`; nothing reaches the network.
 - `format.test.ts`: board V6's lines exactly, a blocked change, scope-only blocks, no change intention, text safety.
 - `audit.test.ts`: end to end against the fake server and a temporary repo: staged vs working tree, exit codes,
-  Advisory mode from the environment and the file, `--json`, errors, the session's resume and restart.
+  Advisory mode from the environment and the file, `--json`, errors, and where the audit says it runs.
 - `hook.test.ts`: install, chaining and uninstall, the pinned hook text, and real `git commit`s through the built
   CLI: pass; would block (Strict stops it, Guarded and Advisory commit it); rkito offline (Guarded lets it
   through, Strict stops it); `git commit -a`.
@@ -132,9 +132,7 @@ All tests run locally with `npm test`; nothing reaches the network.
 
 ## Open points
 
-- `work_audit` is being built in the mcp service (contract §1.3). Until it is live on eng, the audit answers
-  exit 2 with rkito's refusal (`unknown_tool` or similar).
 - The earlier runs' findings in §1.3 carry the lens code; the CLI prints the lens title from the finding
   (`lens: { code, title }`) or, when the server sends it, from `lenses`.
-- `lenses` and `entities` on `work_audit` are being added by the mcp agent; the CLI uses them when present and
-  keeps its fallbacks (earlier-run titles, `ledger_locate`).
+- `lenses` and `entities` are always in the answer since v0.4; the CLI still has its fallbacks for an older server
+  (earlier-run titles, `ledger_locate`).

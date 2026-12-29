@@ -1,11 +1,12 @@
 // `rkito audit --local` end to end: a real git repo in a temporary folder, the CLI's own code, and a fake rkito MCP
-// server answering session_start, work_audit and ledger_locate.
+// server answering work_audit and ledger_locate, which refuses what protocol v0.4 does not allow.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { main } from "../src/cli";
-import { BOARD_LINES, blockedAudit, boardAudit } from "./board";
-import { ctxFor, fakeRkito, git, sessionTools, tempRepo, type FakeRkito } from "./fakes";
+import { BOARD_LINES, asV04, blockedAudit, boardAudit } from "./board";
+import { dataErrors } from "./spec";
+import { ctxFor, fakeRkito, git, tempRepo, type FakeRkito } from "./fakes";
 
 let f: FakeRkito;
 let repo: string;
@@ -21,7 +22,6 @@ const LOCATE = {
 
 beforeEach(async () => {
   f = await fakeRkito();
-  sessionTools(f);
   f.tools.work_audit = () => ({ data: { audit: boardAudit() } });
   f.tools.ledger_locate = () => ({ data: LOCATE });
   repo = tempRepo();
@@ -45,15 +45,11 @@ describe("rkito audit --local", () => {
     expect(await main(["audit", "--local"], c.ctx)).toBe(0);
     expect(c.out).toEqual(BOARD_LINES);
 
-    const start = f.calls.find((x) => x.name === "session_start")!;
-    expect(start.args).toMatchObject({ repo: "acme/payments-platform", onBranch: "feat/partial-refunds", client: "rkito-cli 0.1.0-test", name: "cli" });
-    expect(start.args.chi).toBeUndefined();
-    expect(start.args.commit).toMatch(/^[0-9a-f]{40}$/);
-
     const audit = f.calls.find((x) => x.name === "work_audit")!;
     expect(audit.headers["mcp-name"]).toBe("work_audit");
-    expect(audit.args.session).toBe("ses_1");
-    expect(audit.args.base).toBe(start.args.commit);
+    const head = git(repo, "rev-parse", "HEAD").trim();
+    expect(audit.args.workspace).toEqual({ repo: "acme/payments-platform", commit: head, branch: "feat/partial-refunds" });
+    expect(audit.args.base).toBe(head);
     expect(audit.args.paths).toEqual(["notifications/refund-partial.handler.ts", "payments-api/refund.service.ts"]);
     expect(audit.args.diff).toContain("+export const refund = 2;");
     expect(audit.args.diff).toContain("diff --git a/notifications/refund-partial.handler.ts");
@@ -182,48 +178,41 @@ describe("rkito audit --local", () => {
   });
 });
 
-describe("the repo's session", () => {
-  it("is kept per repo and resumed on the next run, so rkito sees this run's branch and commit", async () => {
+describe("where the audit runs", () => {
+  it("names no session: rkito works in this client's open one, or opens one", async () => {
+    stage();
+    await main(["audit", "--local"], (await ctxFor(f, repo)).ctx);
+    expect(f.calls.map((x) => [x.name, x.args.session])).toEqual([["work_audit", undefined], ["ledger_locate", undefined]]);
+  });
+
+  it("says this run's branch, which decides the change intention", async () => {
     stage();
     const c = await ctxFor(f, repo);
     await main(["audit", "--local"], c.ctx);
     git(repo, "checkout", "-q", "-b", "feat/other");
-    f.calls.length = 0;
     await main(["audit", "--local"], c.ctx);
-    const starts = f.calls.filter((x) => x.name === "session_start");
-    expect(starts).toHaveLength(1);
-    expect(starts[0].args).toMatchObject({ resume: "ses_1", onBranch: "feat/other" });
-    expect(c.ctx.config().read().sessions).toEqual({ [`${f.url} acme/payments-platform`]: "ses_1" });
+    expect(f.calls.filter((x) => x.name === "work_audit").map((x) => x.args.workspace.branch)).toEqual(["feat/partial-refunds", "feat/other"]);
   });
 
-  it("resumes the person's own cli session when the name exists, and starts another when the held one is gone", async () => {
+  it("on no branch says HEAD, so rkito does not go on with the branch before", async () => {
+    git(repo, "checkout", "-q", "--detach");
     stage();
-    const gone = sessionTools(f, { existing: [{ uid: "ses_old", name: "cli", repo: "acme/payments-platform" }] });
-    const c = await ctxFor(f, repo);
-    await main(["audit", "--local"], c.ctx);
-    expect(f.calls.filter((x) => x.name === "session_start").map((x) => x.args.resume ?? x.args.name)).toEqual(["cli", "ses_old"]);
-    expect(f.calls.find((x) => x.name === "work_audit")!.args.session).toBe("ses_old");
+    await main(["audit", "--local"], (await ctxFor(f, repo)).ctx);
+    expect(f.calls[0].args.workspace.branch).toBe("HEAD");
+  });
+});
 
-    gone.add("ses_old");
-    sessionTools(f, { gone });
-    f.calls.length = 0;
-    await main(["audit", "--local"], c.ctx);
-    expect(f.calls.filter((x) => x.name === "session_start").map((x) => x.args.resume ?? x.args.name)).toEqual(["ses_old", "cli"]);
-    expect(f.calls.find((x) => x.name === "work_audit")!.args.session).toBe("ses_1");
+describe("an answer as protocol v0.4 gives it", () => {
+  it.each([["would pass", boardAudit], ["would block", blockedAudit]])("one that %s is allowed by the spec", (_n, audit) => {
+    expect(dataErrors("work_audit", { audit: asV04(audit()) })).toEqual([]);
   });
 
-  it("starts again once when rkito says the session ended mid-run", async () => {
+  it("prints board V6's lines in one call: the entity count is in it", async () => {
     stage();
-    let first = true;
-    f.tools.work_audit = () => {
-      if (first) {
-        first = false;
-        return { error: { code: "session_ended", reason: "the session ended" } };
-      }
-      return { data: { audit: boardAudit() } };
-    };
+    f.tools.work_audit = () => ({ data: { audit: asV04(boardAudit()) } });
     const c = await ctxFor(f, repo);
     expect(await main(["audit", "--local"], c.ctx)).toBe(0);
-    expect(f.calls.filter((x) => x.name === "work_audit").map((x) => x.args.session)).toEqual(["ses_1", "ses_2"]);
+    expect(c.out).toEqual(BOARD_LINES);
+    expect(f.calls.map((x) => x.name)).toEqual(["work_audit"]);
   });
 });

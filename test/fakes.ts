@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll } from "vitest";
 import { makeCtx, type Ctx } from "../src/ctx";
+import { inputErrors, isTool } from "./spec";
 
 /** Temporary folders made by the tests, removed after each test file. */
 const made: string[] = [];
@@ -128,6 +129,10 @@ export async function fakeRkito(): Promise<FakeRkito> {
     if (req.method === "POST" && u.pathname === "/") {
       if (req.headers.authorization !== "Bearer good-token") return json(401, {});
       const msg = JSON.parse(await body(req));
+      // As mcp does (protocol v0.4): a tool it does not have, and arguments the spec does not allow, are refused.
+      if (!isTool(msg.params.name)) return json(200, { jsonrpc: "2.0", id: msg.id, error: { code: -32602, message: `Unknown tool: ${msg.params.name}` } });
+      const wrong = inputErrors(msg.params.name, msg.params.arguments);
+      if (wrong.length) return json(200, { jsonrpc: "2.0", id: msg.id, result: { isError: true, content: [], _meta: { "com.rkito/a2d": { error: { code: "invalid_arguments", reason: wrong.join("; ") } } } } });
       const call: ToolCall = { name: msg.params.name, args: msg.params.arguments, headers: req.headers };
       f.calls.push(call);
       const handler = f.tools[call.name];
@@ -145,22 +150,6 @@ export async function fakeRkito(): Promise<FakeRkito> {
       server.close(() => r());
     });
   return f;
-}
-
-/** session_start the way mcp answers it: a new session, or (for a name that exists) the existing ones and no session. */
-export function sessionTools(f: FakeRkito, opts: { existing?: { uid: string; name: string; repo: string }[]; gone?: Set<string> } = {}) {
-  let n = 0;
-  const gone = opts.gone ?? new Set<string>();
-  f.tools.session_start = (args) => {
-    if (args.resume) {
-      if (gone.has(args.resume)) return { error: { code: "not_found", reason: "no such session" } };
-      return { session: { uid: args.resume, name: "cli", mode: "read", state: "active" }, data: { session: {}, chi: null, existing: { sessions: [], changeIntentions: [] }, steering: [] } };
-    }
-    if (opts.existing?.length && !args.new) return { data: { session: null, chi: null, existing: { sessions: opts.existing, changeIntentions: [] }, steering: [] } };
-    const uid = `ses_${++n}`;
-    return { session: { uid, name: args.new ? "cli-2" : "cli", mode: "read", state: "active" }, data: { session: {}, chi: null, existing: { sessions: [], changeIntentions: [] }, steering: [] } };
-  };
-  return gone;
 }
 
 export function git(cwd: string, ...args: string[]): string {

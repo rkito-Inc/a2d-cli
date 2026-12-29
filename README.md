@@ -96,7 +96,8 @@ How to read it:
 `rkito audit --local --json` prints rkito's whole answer as JSON instead, with the earlier runs and the held
 writes of your agent's session.
 
-The audit runs in a read-only rkito session for the repo, which the CLI keeps and resumes on every run. It never
+The CLI tells rkito the repo, the commit and the branch on every run; rkito finds the change intention from the branch.
+On a detached HEAD there is none, and only the lenses are checked. The audit never
 changes anything in rkito's ledgers.
 
 ### Exit codes

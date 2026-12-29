@@ -93,7 +93,7 @@ describe("rkito agent enroll", () => {
     expect(await main(["agent", "enroll", CODE], c.ctx)).toBe(0);
     expect(c.out.at(-1)).toMatch(/An approver in rkito has not said yes/);
     expect(await audit(c)).toBe(2);
-    expect(c.err[0]).toMatch(/waiting for an approver/);
+    expect(c.err[0]).toMatch(/Try again once it is approved/);
     f.agentRefusal = undefined;
     expect(await audit(c)).toBe(0);
   });

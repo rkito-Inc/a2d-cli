@@ -9,6 +9,9 @@
 // `rkito agent enroll` makes this machine an agent instead: a one-time code registers the public half of a key made here,
 // and from then on the CLI signs in with that key (agentKey.ts), with no person and no refresh token. A machine holds one
 // sign-in at a time, a person's or an agent's.
+//
+// In a GitHub Actions job whose workflow names an agent (githubJob.ts) the CLI is that agent, whatever is kept on the machine:
+// it signs in with GitHub's token for the job, and nothing is kept.
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -31,24 +34,20 @@ import {
   storeTokens,
   wellKnown,
 } from "./oauth";
+import { githubJob, githubToken, githubTokenForm, type GitHubJob } from "./githubJob";
+import { SignInError } from "./signInError";
 import { StoreKind, TokenStore } from "./store";
 
-const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
+export { SignInError };
 
-export class SignInError extends Error {
-  constructor(
-    message: string,
-    /** The sign-in server's error code, when it gave one. */
-    readonly code?: string,
-  ) {
-    super(message);
-  }
-}
+const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 
 export interface AuthDeps {
   /** The MCP server's address, without a trailing slash. */
   mcpUrl: string;
   tokens: TokenStore;
+  /** Where a GitHub Actions job's sign-in is read from. */
+  env?: NodeJS.ProcessEnv;
   fetch?: typeof fetch;
   /** Opens the sign-in page; by default the platform's browser. */
   openBrowser?: (url: string) => void;
@@ -179,8 +178,30 @@ export class Auth {
     return next.accessToken;
   }
 
+  /** The agent this GitHub Actions job is, when its workflow names one. */
+  job(): GitHubJob | undefined {
+    return githubJob(this.deps.env ?? {});
+  }
+
+  /** A new token for the agent this job is. Asked of GitHub each time, since rkito takes GitHub's token once. */
+  async jobToken(job: GitHubJob): Promise<StoredTokens> {
+    const server = await this.getJson<ServerMetadata>(wellKnown(job.issuer, "oauth-authorization-server"));
+    if (server.issuer !== job.issuer || !server.token_endpoint) throw new SignInError("RKITO_ISSUER is not a sign-in server of rkito: copy it from the workflow on the agent's page", "github_job");
+    const assertion = await githubToken(this.deps.env ?? {}, job.issuer, this.f);
+    try {
+      const answer = await this.postForm(server.token_endpoint, githubTokenForm(job, assertion, this.deps.mcpUrl));
+      return storeTokens({ issuer: job.issuer, resource: this.deps.mcpUrl, clientId: job.clientId }, answer);
+    } catch (e) {
+      // There is no key or code here: what helps is the branch on the agent's page.
+      if (e instanceof SignInError && e.code === "invalid_client") throw new SignInError(`${e.message}. Check RKITO_AGENT_ID against the branches the agent's page lists`, "no_trust");
+      throw e;
+    }
+  }
+
   /** The Authorization header for an MCP client on this machine, with a token made now: full life, whatever was kept. Agents only. */
   async agentHeaders(): Promise<{ Authorization: string }> {
+    const job = this.job();
+    if (job) return { Authorization: `Bearer ${(await this.jobToken(job)).accessToken}` };
     const found = await this.current();
     if (!found?.tokens.agent) throw new SignInError(`this machine is not an agent of ${this.deps.mcpUrl}. Run: rkito agent enroll <code>`, "not_enrolled");
     return { Authorization: `Bearer ${await this.agentToken(found.tokens)}` };
@@ -222,6 +243,8 @@ export class Auth {
    * agent a refusal throws, saying why.
    */
   async accessToken(now = Date.now()): Promise<string | undefined> {
+    const job = this.job();
+    if (job) return (await this.jobToken(job)).accessToken;
     const t = (await this.current())?.tokens;
     if (!t) return undefined;
     if (!needsRefresh(t, now)) return t.accessToken;

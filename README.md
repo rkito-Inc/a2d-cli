@@ -70,6 +70,34 @@ agent. The private half never leaves the machine.
 The key is kept where a sign-in is (above). On a machine with no credential store that is
 `~/.rkito/credentials.json`: anyone who can read that file can sign in as the agent.
 
+### In GitHub Actions: no key
+
+An agent that runs in GitHub Actions needs no code and no secret. In rkito, on the agent's page (Bindings), trust the branch
+its workflow runs on, and copy the workflow the page gives. Its parts:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write               # the job may ask GitHub for a token that says which repository and branch it is
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    env:
+      RKITO_AGENT_ID: rkito_gh_…  # the trusted branch; not a secret
+      RKITO_ISSUER: https://…     # where to sign in
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --global @rkito/cli
+      - run: rkito status         # signs in; fails the step with the reason when it cannot
+```
+
+With `RKITO_AGENT_ID` set, every command runs as that agent, whatever sign-in the machine has, and nothing is kept on it.
+rkito lets a job in only from the trusted repository and branch, and only when a push, a person or a schedule started the
+run. **Anyone who can push to that branch can sign in as the agent**, so choose a protected one.
+
+`rkito agent headers` works here too, for an MCP client in the job. It tells GitHub to hide the token in the job's log; even
+so, do not print it.
+
 ### Claude Code as the agent
 
 On a machine enrolled as an agent, Claude Code can use rkito's MCP server as that agent. Add the server with the CLI as

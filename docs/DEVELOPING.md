@@ -12,6 +12,7 @@ It follows design board V6 ("Local audit", the terminal) and the V5–V9 contrac
 CLI's part):
 - `rkito login`, `logout`, `status`: OAuth 2.1 for a public client, as the extension signs in;
 - `rkito agent enroll <code>`: makes the machine a headless agent (agent provisioning, step 5);
+- in a GitHub Actions job, any command as the agent of a trusted branch, with no key (agent provisioning, step 8);
 - `rkito audit --local`: the staged diff, else the working tree against HEAD, sent to `work_audit` with the repo, commit and
   branch; printed as board V6 prints it; exit 0 / 1 / 2 by board V9's guard table (which overrides
   the contract's first "exit 1 on would_block");
@@ -46,6 +47,8 @@ Against another MCP server (a local one, say): `rkito --mcp-url http://127.0.0.1
 | `src/oauth.ts` | OAuth 2.1 for a public client: discovery URLs, PKCE, the authorization request, the redirect check, token forms (pure). Copied from the extension |
 | `src/auth.ts` | Sign in and out: discovery, the browser round trip on a loopback address, refresh; enrolling an agent and its tokens. Adapted from the extension's `signIn.ts` |
 | `src/agentKey.ts` | An agent's key pair and the statement signed with it (`private_key_jwt`, RFC 7523) (pure) |
+| `src/githubJob.ts` | An agent in a GitHub Actions job: `RKITO_AGENT_ID` and `RKITO_ISSUER`, and GitHub's token for the job |
+| `src/signInError.ts` | A sign-in that did not work, with the server's error code |
 | `src/store.ts` | Where things are kept: the sign-in in the OS keychain (`@napi-rs/keyring`) or `~/.rkito/credentials.json` (0600) |
 | `src/mcp.ts` | One MCP tool call in the current revision (2026-07-28): the request, and the A2D envelope or refusal (pure). Copied from the extension |
 | `src/repo.ts` | A tool call from this repo: adds `workspace` (repo, commit, branch); names no session |
@@ -78,6 +81,14 @@ client id it registered with until it ends.
    again. If you are testing with a clock set wrong, the statement is refused.
 4. A refusal never deletes the key: an agent waiting for an approver, or paused, uses it again later.
    `whyAgentRefused` (`src/audit.ts`) turns `authorization_pending`, `invalid_client` and `invalid_grant` into what to do.
+
+**An agent in a GitHub Actions job** (`src/githubJob.ts`, `Auth.jobToken`): with `RKITO_AGENT_ID` set the job is that agent, before any
+kept sign-in; a workflow that names it wrongly is an error, never a fall back to another sign-in.
+1. The token endpoint is in the metadata of `RKITO_ISSUER`, the org's own address, which must name itself.
+2. GitHub gives a token for the audience `RKITO_ISSUER` (`ACTIONS_ID_TOKEN_REQUEST_URL`, there only with `id-token: write`).
+3. It is traded at the token endpoint with the JWT bearer grant (RFC 7523 section 2.1) and `client_id` = `RKITO_AGENT_ID`.
+rkito takes each of GitHub's tokens once, so every command asks for a new one, and nothing is stored. Old versions of the CLI
+ignore both variables, so the workflow on the agent's page needs 0.3.0 or later.
 
 ## Publishing
 
@@ -126,6 +137,7 @@ All tests run locally with `npm test`; nothing reaches the network.
 - `auth.test.ts`: login through a fake browser round trip (PKCE checked by the fake server), the client id,
   the 0600 file, status and logout, refresh and a refused refresh.
 - `agent.test.ts`: enrolling and signing in as an agent; the fake server checks each signed statement as rkito's does.
+- `githubJob.test.ts`: a job signing in as an agent; the fake GitHub and sign-in server give and take each token once.
 - `store.test.ts`: the file store, and the real OS keychain under a test service name (skipped when the platform
   has none, or under `CI`).
 - `oauth.test.ts`, `mcp.test.ts`: copied from the extension.

@@ -40,7 +40,7 @@ export function makeCtx(o: CtxOptions): Ctx {
   const mcpUrl = (o.mcpUrl || env.RKITO_MCP_URL || DEFAULT_MCP_URL).replace(/\/+$/, "");
   const err = o.err ?? ((l: string) => process.stderr.write(l + "\n"));
   const tokens = new TokenStore(home, env);
-  const auth = new Auth({ mcpUrl, tokens, fetch: o.fetch, openBrowser: o.openBrowser, say: err });
+  const auth = new Auth({ mcpUrl, tokens, env, fetch: o.fetch, openBrowser: o.openBrowser, say: err });
   return {
     cwd: o.cwd ?? process.cwd(),
     env,

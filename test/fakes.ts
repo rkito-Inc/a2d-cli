@@ -40,6 +40,8 @@ export interface FakeRkito {
   codes: Set<string>;
   agentRefusal?: { status: number; error: string; error_description: string };
   tokenRequests: URLSearchParams[];
+  /** GitHub Actions: the audiences a job asked GitHub's token for. */
+  audiences: string[];
   /** OAuth: the code challenge of the last authorization request. */
   lastChallenge?: string;
   close(): Promise<void>;
@@ -56,7 +58,7 @@ const body = (req: IncomingMessage) =>
 export const fakeJwt = (claims: Record<string, unknown>) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
 
 export async function fakeRkito(): Promise<FakeRkito> {
-  const f: FakeRkito = { url: "", calls: [], tools: {}, enrollments: [], codes: new Set(), tokenRequests: [], close: async () => undefined };
+  const f: FakeRkito = { url: "", calls: [], tools: {}, enrollments: [], codes: new Set(), tokenRequests: [], audiences: [], close: async () => undefined };
   let issued = 0;
   const agentKeys = new Map<string, JsonWebKey>();
   const seen = new Set<string>();
@@ -91,6 +93,12 @@ export async function fakeRkito(): Promise<FakeRkito> {
         code_challenge_methods_supported: ["S256"],
         authorization_response_iss_parameter_supported: true,
       });
+    // GitHub, as its runner answers a job: a new token each time, for the audience asked, to who holds the job's own bearer.
+    if (u.pathname === "/github/token") {
+      if (req.headers.authorization !== "Bearer runner-bearer" || u.searchParams.get("api-version") !== "2.0") return json(403, {});
+      f.audiences.push(u.searchParams.get("audience")!);
+      return json(200, { value: `github-${f.audiences.length}` });
+    }
     if (u.pathname === "/auth/enroll") {
       const asked = JSON.parse(await body(req));
       f.enrollments.push(asked);
@@ -119,6 +127,15 @@ export async function fakeRkito(): Promise<FakeRkito> {
       if (form.get("grant_type") === "refresh_token" && form.get("refresh_token") === "revoked") return json(400, { error: "invalid_grant", error_description: "the refresh token was revoked" });
       if (form.get("grant_type") === "client_credentials") {
         if (!provenAgent(form.get("client_assertion") ?? "")) return json(401, { error: "invalid_client", error_description: "the assertion was refused" });
+        if (f.agentRefusal) return json(f.agentRefusal.status, { error: f.agentRefusal.error, error_description: f.agentRefusal.error_description });
+        return json(200, { access_token: "good-token", token_type: "Bearer", expires_in: 300, scope: "ledgers.read" });
+      }
+      if (form.get("grant_type") === "urn:ietf:params:oauth:grant-type:jwt-bearer") {
+        // As auth checks a job: GitHub's token for this server, taken once.
+        const assertion = form.get("assertion") ?? "";
+        const good = /^github-\d+$/.test(assertion) && f.audiences[Number(assertion.slice(7)) - 1] === `${f.url}/auth` && !seen.has(assertion);
+        seen.add(assertion);
+        if (!good) return json(400, { error: "invalid_grant", error_description: "the token has already been used: ask GitHub for a new one" });
         if (f.agentRefusal) return json(f.agentRefusal.status, { error: f.agentRefusal.error, error_description: f.agentRefusal.error_description });
         return json(200, { access_token: "good-token", token_type: "Bearer", expires_in: 300, scope: "ledgers.read" });
       }

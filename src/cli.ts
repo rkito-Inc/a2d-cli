@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { runAudit, whyAgentRefused, EXIT } from "./audit";
 import { SignInError } from "./auth";
-import type { Ctx } from "./ctx";
+import { type Ctx, DEFAULT_MCP_URL } from "./ctx";
 import { GitProblem, gitFacts } from "./git";
 import { guardMode } from "./guard";
 import { HookProblem, hookInstalled, installHook, uninstallHook } from "./hook";
@@ -23,7 +23,7 @@ Usage:
   rkito hook uninstall        Remove the hook and put back the one it kept
 
 Options:
-  --mcp-url <url>             rkito's MCP server (default https://mcp-eng.rkito.com, or RKITO_MCP_URL)
+  --mcp-url <url>             rkito's MCP server (default: rkito's hosted service, ${DEFAULT_MCP_URL}; or RKITO_MCP_URL)
   -h, --help                  This help
   -v, --version               The version
 

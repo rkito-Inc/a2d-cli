@@ -1,6 +1,6 @@
 {
   "name": "@rkito/cli",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "rkito from the command line: sign in, audit the change about to be committed against your design authority, and a git pre-commit hook that runs the audit.",
   "license": "SEE LICENSE IN LICENSE",
   "homepage": "https://rkito.com",

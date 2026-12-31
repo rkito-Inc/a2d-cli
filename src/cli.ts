@@ -7,6 +7,7 @@ import { GitProblem, gitFacts } from "./git";
 import { guardMode } from "./guard";
 import { HookProblem, hookInstalled, installHook, uninstallHook } from "./hook";
 import { readClaims } from "./oauth";
+import { callTool, type Fetch } from "./mcp";
 import type { StoreKind } from "./store";
 
 export const USAGE = `rkito: your design authority, from the command line.
@@ -179,6 +180,34 @@ async function jobStatus(ctx: Ctx): Promise<{ lines: string[]; refused?: string 
   }
 }
 
+/** A part of a status line: left out when rkito did not give it. */
+const part = (label: string, value: unknown) => (typeof value === "string" && value ? `${label}${value}` : null);
+const line = (head: string, parts: (string | null)[]) => `${head.padEnd(13)}${parts.filter(Boolean).join(" · ")}`;
+
+/**
+ * Who and where, as rkito's session_get says it: the organisation, the agent (by its agent id, as in its rkito page, and
+ * the user it signs in as) and the session, each with its name, its ids in full and its page. The call works in this
+ * client's open session, or one opened for it, as every CLI call does. When rkito cannot be asked, one line says why.
+ */
+async function whoAndWhere(ctx: Ctx): Promise<string[]> {
+  try {
+    const token = await ctx.auth().accessToken();
+    if (!token) return [];
+    const f: Fetch = ctx.mcpFetch ?? ((u, init) => fetch(u, init) as any);
+    const answer = await callTool(f, ctx.mcpUrl, token, ctx.client, "session_get", {});
+    const d = answer?.data ?? {};
+    const org = d.org ?? {};
+    const lines = [line("Organisation", [org.name ? `${org.name}${org.code ? ` (${org.code})` : ""}` : null, part("id ", org.uid), part("", org.url)])];
+    if (d.agent) lines.push(line("Agent", [d.agent.name ?? null, part("agent id ", d.agent.agentUid), part("sign-in id ", d.agent.uid), part("", d.links?.agent)]));
+    else lines.push(line("Agent", ["none: signed in as yourself"]));
+    const s = d.session ?? {};
+    lines.push(line("Session", [s.name ?? null, part("id ", s.uid), s.mode ?? null, part("", d.links?.session)]));
+    return lines;
+  } catch (e) {
+    return [line("rkito", [`could not say who and where: ${(e as Error).message}`])];
+  }
+}
+
 async function status(ctx: Ctx): Promise<number> {
   ctx.out(`rkito CLI ${ctx.client.version}`);
   ctx.out(`MCP server   ${ctx.mcpUrl}`);
@@ -198,6 +227,7 @@ async function status(ctx: Ctx): Promise<number> {
     ctx.out(`Signed in    yes${c.org ? ` · org ${c.org}` : ""}${scope ? ` · may ${scope.split(" ").join(", ")}` : ""}`);
     ctx.out(`Kept in      ${found.kind === "keychain" ? "the OS keychain" : `${ctx.tokens().filePath()} (readable by you only)`}`);
   }
+  if (job ? !job.refused : found) for (const line of await whoAndWhere(ctx)) ctx.out(line);
   try {
     const facts = await gitFacts(ctx.cwd);
     const g = guardMode(facts.root, ctx.env);

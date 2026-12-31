@@ -223,10 +223,36 @@ See [docs/DEVELOPING.md](docs/DEVELOPING.md).
 
 ## Releasing
 
-`@rkito/cli` is published to npm only by the `publish` workflow (`.github/workflows/publish.yml`), when a version tag is pushed:
+`@rkito/cli` is published to npm only by the `publish` workflow (`.github/workflows/publish.yml`), when a version tag is
+pushed. Only rkito's maintainers tag, and only when a release has been agreed.
 
-1. Set `version` in `package.json` and merge it to `main`.
-2. Tag that commit `vX.Y.Z` (the tag must equal the version) and push the tag.
-3. The workflow installs, type-checks, tests, shows what will be published (`npm pack --dry-run`) and publishes with public access. From a public repository it adds npm provenance.
+1. **Choose the version** (semver, `X.Y.Z`). A fix raises Z; something new, or a change people must act on, raises Y while
+   the CLI is below 1.0.0. npm takes a version once, ever.
+2. **Update**, in one pull request: `npm version X.Y.Z --no-git-tag-version` sets `package.json` and `package-lock.json`; this
+   README, when a command, option or setting has changed.
+3. **Check before tagging:** `npm ci`, `npm run typecheck`, `npm test`, and `npm pack --dry-run` (the bundle, README, LICENSE
+   and package.json, nothing else). `npm run install-local`, then try `rkito --version`, `rkito login` and `rkito audit --local`.
+   Then merge to `main`.
+4. **Tag** the merged commit on `main`; the tag is the version with a `v`:
+   ```
+   git fetch origin && git tag vX.Y.Z origin/main && git push origin vX.Y.Z
+   ```
+5. **What the workflow does.** It stops unless the tag equals the version in `package.json`; installs, type-checks and tests;
+   lists what will be published; and publishes with public access and npm provenance, which links the package to the
+   commit and the workflow run that built it.
+6. **Check it worked:**
+   - `npm view @rkito/cli version` says the new version (npm can take a minute);
+   - `npm view @rkito/cli dist.attestations` is not empty, and the package's page on npmjs.com shows its provenance;
+   - `npm install --global @rkito/cli@latest`, then `rkito --version`.
 
-A version can be published once. The first release used a short-lived `NPM_TOKEN` secret; after it, npm trusted publishing (GitHub OIDC) for this workflow replaces the token, which is then deleted. The workflow runs in the `npm` environment, so releases can require an approval there.
+**Credentials.** The workflow runs in the `npm` environment. It publishes with the repository secret `NPM_TOKEN`, a short-lived
+token for the `@rkito` scope. Once npm trusted publishing is set up for this workflow on npmjs.com (GitHub's own identity,
+no token), the secret is deleted. The provenance uses GitHub's identity already.
+
+**Roll back.** A published version can't be replaced. The usual way is forward: revert on `main`, raise Z, release again. Until
+then:
+- `npm dist-tag add @rkito/cli@<previous> latest` makes new installs take the previous version;
+- `npm deprecate @rkito/cli@X.Y.Z "<why, and which version to use>"` warns whoever installs the bad one;
+- `npm unpublish @rkito/cli@X.Y.Z` removes it, which npm limits (freely within 72 hours, if no package depends on it).
+
+The licence is PolyForm Shield 1.0.0 (see [Licence](#licence)); it ships in the package.

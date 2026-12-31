@@ -252,7 +252,7 @@ pushed. Only rkito's maintainers tag, and only when a release has been agreed.
 
 **Credentials.** The workflow runs in the `npm` environment. It uses no token: npm trusts the workflow's own GitHub
 identity (trusted publishing). That is set on npmjs.com, in the package's settings, under **Trusted Publisher**: organisation
-`rkito-Inc`, repository `a2d-cli`, workflow filename `publish.yml`, environment `npm`, and `npm publish` ticked under allowed
+`rkito-Inc`, repository `rkito-cli`, workflow filename `publish.yml`, environment `npm`, and `npm publish` ticked under allowed
 actions. If one of these is renamed, change it there too, or npm refuses the release (nothing is published; fix it and
 re-run the job).
 

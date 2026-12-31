@@ -6,7 +6,7 @@
   "homepage": "https://rkito.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/rkito-Inc/a2d-cli.git"
+    "url": "git+https://github.com/rkito-Inc/rkito-cli.git"
   },
   "keywords": [
     "rkito",

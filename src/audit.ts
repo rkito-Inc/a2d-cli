@@ -47,19 +47,21 @@ async function entities(rkito: RepoCalls, paths: string[]): Promise<number | und
 
 /** What to do about a sign-in rkito no longer takes. An agent asks for a new token, which works or says why not. */
 async function signedOut(ctx: Ctx): Promise<string> {
-  const agent = (await ctx.auth().current())?.tokens;
-  if (!agent?.agent) return "rkito asked to sign in again. Run: rkito login";
+  const job = ctx.auth().job();
+  const agent = job ? undefined : (await ctx.auth().current())?.tokens;
+  if (!job && !agent?.agent) return "rkito asked to sign in again. Run: rkito login";
   try {
-    await ctx.auth().agentToken(agent);
+    await (job ? ctx.auth().jobToken(job) : ctx.auth().agentToken(agent!));
     return "rkito ended this agent's token; it has a new one. Run the command again";
   } catch (e) {
     return whyAgentRefused(e);
   }
 }
 
-/** Why an enrolled agent got no token, and what helps. */
+/** Why an agent got no token, and what helps. */
 export function whyAgentRefused(e: unknown): string {
   if (!(e instanceof SignInError)) return `rkito could not be reached (${(e as Error)?.message ?? e})`;
+  if (e.code === "github_job") return e.message;
   if (e.code === "authorization_pending") return "this agent is waiting for an approver in rkito. Try again once it is approved";
   if (e.code === "invalid_client") return `rkito no longer takes this agent's key: ${e.message}. Get a new code on the agent's page in rkito, then run: rkito agent enroll <code>`;
   return `rkito refused this agent: ${e.message}`;

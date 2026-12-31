@@ -16,7 +16,7 @@ Usage:
   rkito logout                Forget the sign-in on this machine
   rkito status                Who is signed in, where the sign-in is kept, and this repo's guard mode and hook
   rkito agent enroll <code>   Make this machine an agent registered in rkito, with the one-time code rkito showed
-  rkito agent headers         Print the enrolled agent's Authorization header as JSON, for an MCP client's headersHelper
+  rkito agent headers         Print the agent's Authorization header as JSON, for an MCP client's headersHelper
   rkito audit --local         Audit the change about to be committed (staged, else the working tree against HEAD)
       --json                  Print rkito's answer as JSON
   rkito hook install          Run the audit before each commit (a git pre-commit hook; an existing hook is kept)
@@ -27,6 +27,10 @@ Options:
   -h, --help                  This help
   -v, --version               The version
 
+In a GitHub Actions job, RKITO_AGENT_ID and RKITO_ISSUER (from the agent's page in rkito) make every command run as that
+agent, with no key: the job needs the permission id-token: write.
+
+Exit codes for status: 0, or 2 in a job that could not sign in as its agent.
 Exit codes for agent enroll: 0 enrolled (also when an approver still has to say yes), 2 not enrolled, or no sign-in yet.
 Exit codes for agent headers: 0 printed, 2 no token (the reason is on stderr, and nothing is printed).
 Exit codes for audit: 0 would pass (and would block, in Advisory or Guarded mode), 1 would block in Strict mode,
@@ -138,7 +142,10 @@ async function headers(ctx: Ctx): Promise<number> {
     return EXIT.error;
   }
   try {
-    ctx.out(JSON.stringify(await ctx.auth().agentHeaders()));
+    const header = await ctx.auth().agentHeaders();
+    // A step that prints this would put the token in the job's log: GitHub hides it from here on. On stderr, as stdout is the header alone.
+    if (ctx.env.GITHUB_ACTIONS === "true") ctx.err(`::add-mask::${header.Authorization.slice("Bearer ".length)}`);
+    ctx.out(JSON.stringify(header));
     return 0;
   } catch (e) {
     ctx.err(`rkito: no token: ${e instanceof SignInError && e.code === "not_enrolled" ? e.message : whyAgentRefused(e)}`);
@@ -160,11 +167,25 @@ async function login(ctx: Ctx): Promise<number> {
   }
 }
 
+/** In a GitHub Actions job that names an agent: signs in as it, and says so or why not. */
+async function jobStatus(ctx: Ctx): Promise<{ lines: string[]; refused?: string } | undefined> {
+  try {
+    const job = ctx.auth().job();
+    if (!job) return undefined;
+    const { scope } = await ctx.auth().jobToken(job);
+    return { lines: [`Signed in    as an agent, from this GitHub Actions job${scope ? ` · may ${scope.split(" ").join(", ")}` : ""}`, `Agent id     ${job.clientId}`] };
+  } catch (e) {
+    return { lines: ["Signed in    no"], refused: whyAgentRefused(e) };
+  }
+}
+
 async function status(ctx: Ctx): Promise<number> {
   ctx.out(`rkito CLI ${ctx.client.version}`);
   ctx.out(`MCP server   ${ctx.mcpUrl}`);
-  const found = await ctx.auth().current();
-  if (!found) ctx.out("Signed in    no (run rkito login)");
+  const job = await jobStatus(ctx);
+  const found = job ? undefined : await ctx.auth().current();
+  if (job) for (const line of job.lines) ctx.out(line);
+  else if (!found) ctx.out("Signed in    no (run rkito login)");
   else if (found.tokens.agent) {
     const { clientId, org, endsAt } = found.tokens.agent;
     const scope = found.tokens.scope;
@@ -188,7 +209,8 @@ async function status(ctx: Ctx): Promise<number> {
     if (!(e instanceof GitProblem)) throw e;
     ctx.out(`Repo         none here (${e.message})`);
   }
-  return 0;
+  if (job?.refused) ctx.err(`rkito: not signed in: ${job.refused}`);
+  return job?.refused ? EXIT.error : 0;
 }
 
 async function hook(ctx: Ctx, sub: string | undefined): Promise<number> {

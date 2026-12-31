@@ -42,7 +42,7 @@ Against another MCP server (a local one, say): `rkito --mcp-url http://127.0.0.1
 | Path | What |
 | --- | --- |
 | `src/bin.ts` | The executable: builds the real context and runs the command |
-| `src/cli.ts` | The commands and their help: login, logout, status, agent enroll, audit, hook |
+| `src/cli.ts` | The commands and their help: login, logout, status (with `whoAndWhere`: session_get's organisation, agent and session), agent enroll, audit, hook |
 | `src/ctx.ts` | What a command runs with (cwd, env, output, MCP address, auth, files); tests make their own |
 | `src/oauth.ts` | OAuth 2.1 for a public client: discovery URLs, PKCE, the authorization request, the redirect check, token forms (pure). Copied from the extension |
 | `src/auth.ts` | Sign in and out: discovery, the browser round trip on a loopback address, refresh; enrolling an agent and its tokens. Adapted from the extension's `signIn.ts` |

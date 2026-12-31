@@ -46,7 +46,8 @@ Where the sign-in is kept:
   `RKITO_TOKEN_STORE=file` to choose the file yourself.
 
 `rkito status` says who is signed in, to which org, where the sign-in is kept, and this repo's guard mode and
-hook. `rkito logout` forgets the sign-in on this machine.
+hook. Signed in, it also asks rkito who and where you are: the organisation (name, code, id, page), the agent (name,
+agent id as in its rkito page, the user id it signs in as, page) and the session (name, id, mode, page). `rkito logout` forgets the sign-in on this machine.
 
 ## Run as an agent
 

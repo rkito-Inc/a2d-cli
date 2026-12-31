@@ -72,6 +72,8 @@ describe("rkito login", () => {
       `MCP server   ${f.url}`,
       "Signed in    yes · org org_demo · may ledgers.read",
       `Kept in      ${join(c.home, "credentials.json")} (readable by you only)`,
+      // This fake's MCP server takes another token, so who and where cannot be asked: one line says why.
+      "rkito        could not say who and where: signed_out: rkito asked to sign in again",
       "Repo         acme/payments-platform · feat/partial-refunds",
       "Guard mode   guarded (from the default)",
       "Commit hook  not installed (rkito hook install)",

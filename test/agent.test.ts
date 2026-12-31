@@ -139,6 +139,29 @@ describe("an enrolled agent", () => {
     expect(c.out.slice(2, 4)).toEqual(["Enrolled     as an agent · org org_demo · may ledgers.read", "Agent key    rkito_ak_1 · until 2027-03-29"]);
   });
 
+  it("status says who and where, as rkito says it: the organisation, the agent by both its ids, and the session, each with its page", async () => {
+    const c = await enrolled();
+    const app = "https://app.example/enterprise/org_demo";
+    f.tools.session_get = () => ({
+      data: {
+        session: { uid: "ses_7Qk2", name: "learning-24", mode: "read" },
+        chi: null,
+        openQuestions: [],
+        agent: { uid: "usr_agent_1", name: "Claude Code", agentUid: "oag_1" },
+        org: { uid: "org_demo", name: "Executive Demo", code: "DEMO-EXEC", url: `${app}/` },
+        server: { url: "https://mcp.example/mcp" },
+        links: { session: `${app}/mcp/sessions/ses_7Qk2`, chi: null, agent: `${app}/settings/members/agents/oag_1` },
+      },
+    });
+    c.out.length = 0;
+    await main(["status"], c.ctx);
+    expect(c.out.slice(5, 8)).toEqual([
+      `Organisation Executive Demo (DEMO-EXEC) · id org_demo · ${app}/`,
+      `Agent        Claude Code · agent id oag_1 · sign-in id usr_agent_1 · ${app}/settings/members/agents/oag_1`,
+      `Session      learning-24 · id ses_7Qk2 · read · ${app}/mcp/sessions/ses_7Qk2`,
+    ]);
+  });
+
   it("login does not take the agent's key away", async () => {
     const c = await enrolled();
     expect(await main(["login"], c.ctx)).toBe(2);

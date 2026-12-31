@@ -138,6 +138,8 @@ In a git repository, the audit takes:
 
 rkito audits it against the change intention for your branch: each lens in scope passes, warns or fails, and every
 file must be inside the change intention's scope. A file outside it fails the audit even if every lens passes.
+When rkito's ledger knows none of the constructs the change intention names, or rkito only guessed them from its words and
+nobody has confirmed one, it can't judge the scope: the audit says how many files that is, and they don't fail it.
 
 How to read it:
 - the first line: the repo, how many entities (systems, components, data) the change touches, how many lenses
@@ -230,8 +232,8 @@ pushed. Only rkito's maintainers tag, and only when a release has been agreed.
 
 1. **Choose the version** (semver, `X.Y.Z`). A fix raises Z; something new, or a change people must act on, raises Y while
    the CLI is below 1.0.0. npm takes a version once, ever.
-2. **Update**, in one pull request: `npm version X.Y.Z --no-git-tag-version` sets `package.json` and `package-lock.json`; this
-   README, when a command, option or setting has changed.
+2. **Update**, in one pull request: `npm version X.Y.Z --no-git-tag-version` sets `package.json` and `package-lock.json`; a
+   line in `CHANGELOG.md`; this README, when a command, option or setting has changed.
 3. **Check before tagging:** `npm ci`, `npm run typecheck`, `npm test`, and `npm pack --dry-run` (the bundle, README, LICENSE
    and package.json, nothing else). `npm run install-local`, then try `rkito --version`, `rkito login` and `rkito audit --local`.
    Then merge to `main`.

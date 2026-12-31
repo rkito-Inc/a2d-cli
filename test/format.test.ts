@@ -31,6 +31,13 @@ describe("the audit in the terminal (board V6)", () => {
     expect(lines.at(-1)).toBe("Verdict: would BLOCK · 14 pass · 0 warn · 1 block");
   });
 
+  it("says how many files could not be judged, and does not count them as blocks", () => {
+    const a = { ...boardAudit(), verdict: "would_pass" as const, passed: 14, findings: [], earlierRuns: [], scope: { inside: 1, total: 3, outside: [], unjudged: ["a.ts", "b.ts"], chi: boardAudit().scope.chi } };
+    const lines = formatAudit(a, { repo: "r" });
+    expect(lines).toContain("  scope  2 files not judged: rkito's ledger knows none of the constructs CHI-0143 names");
+    expect(lines.at(-1)).toBe("Verdict: would PASS · 14 pass · 0 warn · 0 block");
+  });
+
   it("with no change intention, with inconclusive lenses, and without the entity count", () => {
     const a = {
       ...boardAudit(),

@@ -52,7 +52,8 @@ export interface Audit {
   verdict: "would_pass" | "would_block";
   lensesInScope: number;
   passed: number;
-  scope: { inside: number; total: number; outside: string[]; chi: ChiRef | null };
+  /** unjudged: files rkito can't say are inside or outside, because its ledger knows none of the change intention's constructs (newer servers; optional). */
+  scope: { inside: number; total: number; outside: string[]; unjudged?: string[]; chi: ChiRef | null };
   findings: LensResult[];
   /** Every lens result, passes included, with code and title (newer servers; optional). */
   lenses?: LensResult[];
@@ -123,6 +124,8 @@ export function formatAudit(a: Audit, h: Header): string[] {
     const code = clean(chi.code || chi.name || "");
     lines.push(row("scope", "", `${code} scope validation · ${a.scope.inside}/${a.scope.total} files inside`));
     for (const p of outside) lines.push(row("fail", "scope", `${clean(p)} is outside ${code}`));
+    const unjudged = a.scope.unjudged?.length ?? 0;
+    if (unjudged) lines.push(row("scope", "", `${plural(unjudged, "file", "files")} not judged: rkito's ledger knows none of the constructs ${code} names`));
   } else {
     lines.push(row("scope", "", "no change intention · scope not checked"));
   }

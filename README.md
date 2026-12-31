@@ -138,6 +138,8 @@ In a git repository, the audit takes:
 
 rkito audits it against the change intention for your branch: each lens in scope passes, warns or fails, and every
 file must be inside the change intention's scope. A file outside it fails the audit even if every lens passes.
+When rkito's ledger knows none of the constructs the change intention names, it can't judge the scope: the audit says how
+many files that is, and they don't fail it.
 
 How to read it:
 - the first line: the repo, how many entities (systems, components, data) the change touches, how many lenses

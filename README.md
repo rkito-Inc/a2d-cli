@@ -245,9 +245,11 @@ pushed. Only rkito's maintainers tag, and only when a release has been agreed.
    - `npm view @rkito/cli dist.attestations` is not empty, and the package's page on npmjs.com shows its provenance;
    - `npm install --global @rkito/cli@latest`, then `rkito --version`.
 
-**Credentials.** The workflow runs in the `npm` environment. It publishes with the repository secret `NPM_TOKEN`, a short-lived
-token for the `@rkito` scope. Once npm trusted publishing is set up for this workflow on npmjs.com (GitHub's own identity,
-no token), the secret is deleted. The provenance uses GitHub's identity already.
+**Credentials.** The workflow runs in the `npm` environment. It uses no token: npm trusts the workflow's own GitHub
+identity (trusted publishing). That is set on npmjs.com, in the package's settings, under **Trusted Publisher**: organisation
+`rkito-Inc`, repository `a2d-cli`, workflow filename `publish.yml`, environment `npm`, and `npm publish` ticked under allowed
+actions. If one of these is renamed, change it there too, or npm refuses the release (nothing is published; fix it and
+re-run the job).
 
 **Roll back.** A published version can't be replaced. The usual way is forward: revert on `main`, raise Z, release again. Until
 then:

@@ -1,0 +1,63 @@
+# Demo: a job signs in to rkito as an agent and reads steering, with no rkito key or password stored anywhere. GitHub
+# vouches for the job, and rkito trusts one branch of this repository (agent provisioning, step 8).
+#
+# This repository is public, so its logs are too: the job says pass or fail and nothing else. RKITO_AGENT_ID and
+# RKITO_ISSUER are not secrets: they are kept as repository secrets only so that GitHub hides them in the log.
+#
+# Started by hand only. From a branch that is not trusted it says fail, because rkito refuses the sign-in.
+name: steering read
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Install the rkito CLI
+        run: npm install --global --ignore-scripts @rkito/cli@0.3.0 > /dev/null 2>&1
+
+      - name: Sign in and read steering
+        env:
+          RKITO_AGENT_ID: ${{ secrets.RKITO_AGENT_ID }}
+          RKITO_ISSUER: ${{ secrets.RKITO_ISSUER }}
+          RKITO_MCP_URL: https://mcp-eng.rkito.com
+        run: |
+          cat > "$RUNNER_TEMP/read.mjs" <<'EOF'
+          import { execFileSync } from "node:child_process";
+          try {
+            // What the CLI says is read here and never shown. The token is masked too, in case anything ever prints it.
+            const printed = execFileSync("rkito", ["agent", "headers"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+            const { Authorization } = JSON.parse(printed);
+            console.log(`::add-mask::${Authorization.replace("Bearer ", "")}`);
+            const version = "2026-07-28", name = "context_retrieve", io = "io.modelcontextprotocol";
+            const answer = await fetch(process.env.RKITO_MCP_URL, {
+              method: "POST",
+              signal: AbortSignal.timeout(30_000),
+              headers: { Authorization, "content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": version, "mcp-method": "tools/call", "mcp-name": name },
+              body: JSON.stringify({
+                jsonrpc: "2.0",
+                id: 1,
+                method: "tools/call",
+                params: {
+                  name,
+                  arguments: { query: "What must a change to a service follow?", limit: 1 },
+                  _meta: { [`${io}/protocolVersion`]: version, [`${io}/clientInfo`]: { name: "steering-read-demo", version: "1" }, [`${io}/clientCapabilities`]: {} },
+                },
+              }),
+            });
+            const text = await answer.text();
+            const event = text.split(/\r?\n/).find((l) => l.startsWith("data:"));
+            const { result } = JSON.parse(event ? event.slice(5) : text);
+            if (result.isError || !result.structuredContent.data.resources.length) throw new Error();
+            console.log("pass");
+          } catch {
+            console.log("fail");
+            process.exitCode = 1;
+          }
+          EOF
+          node "$RUNNER_TEMP/read.mjs"

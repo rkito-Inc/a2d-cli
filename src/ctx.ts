@@ -5,6 +5,7 @@ import type { Fetch } from "./mcp";
 import type { Self } from "./hook";
 import { TokenStore, rkitoHome } from "./store";
 
+/** rkito's hosted service: the one line that changes when the public release moves to another address. README.md shows it too (test/address.test.ts). */
 export const DEFAULT_MCP_URL = "https://mcp-eng.rkito.com";
 
 export interface Ctx {

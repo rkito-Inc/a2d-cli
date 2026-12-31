@@ -18,6 +18,8 @@ The audit uses the same lenses and the same Ledger as the rkito/cda check on you
 passes there: no surprises at the gate. The VS Code extension's local audit asks rkito the same question, so the
 two always agree.
 
+The CLI connects to rkito's hosted service; there is nothing to run yourself. Your organisation needs an rkito account.
+
 ## Install
 
 You need Node.js 20 or later and git.
@@ -207,7 +209,7 @@ mkdir -p .rkito && echo advisory > .rkito/guard-mode
 
 | Setting | What |
 | --- | --- |
-| `--mcp-url <url>` or `RKITO_MCP_URL` | rkito's MCP server. Default `https://mcp-eng.rkito.com`. A sign-in is for one server. |
+| `--mcp-url <url>` or `RKITO_MCP_URL` | rkito's MCP server. Default: rkito's hosted service, `https://mcp-eng.rkito.com`. A sign-in is for one server. |
 | `RKITO_GUARD_MODE` | `advisory`, `guarded` or `strict` (see above). |
 | `RKITO_TOKEN_STORE=file` | Keep the sign-in in `~/.rkito/credentials.json`, not the OS keychain. |
 | `RKITO_HOME` | Where the CLI keeps its files. Default `~/.rkito`. |
